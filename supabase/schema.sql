@@ -9,6 +9,10 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+-- Достъп до таблицата само за влезли потребители (новите проекти в Supabase не го дават сами).
+revoke all on public.profiles from anon;
+grant select, insert, update, delete on public.profiles to authenticated;
+
 -- Всеки вижда и променя само своя профил.
 drop policy if exists "own profile: read"   on public.profiles;
 drop policy if exists "own profile: insert" on public.profiles;
