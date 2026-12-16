@@ -29,6 +29,7 @@ jobs:
           mkdir -p _site/vendor
           cp index.html config.js kzp-prices.js kzp-stores.json recipes-extra.js _site/
           cp vendor/*.js _site/vendor/
+          cp -r img _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
