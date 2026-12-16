@@ -1,0 +1,39 @@
+name: Обновяване на цените (КЗП)
+
+on:
+  schedule:
+    - cron: '23 9 * * *'   # всеки ден около 11:23 българско време (9:23 UTC)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Свали данните на КЗП и преизчисли цените
+        run: |
+          mkdir -p out
+          python3 -I tools/update_prices.py out
+          old=$(grep -o "^window.FW_KZP = {\"date\":\"[0-9-]*\"" kzp-prices.js | grep -o '[0-9-]\{10\}' || true)
+          new=$(grep -o "^window.FW_KZP = {\"date\":\"[0-9-]*\"" out/kzp-prices.js | grep -o '[0-9-]\{10\}')
+          echo "old=$old new=$new"
+          if [ "$old" != "$new" ]; then cp out/kzp-prices.js out/kzp-stores.json .; fi
+      - name: Запиши новите цени
+        run: |
+          if git diff --quiet -- kzp-prices.js kzp-stores.json; then echo "Няма нови данни."; exit 0; fi
+          git config user.name "fullweek-bot"
+          git config user.email "fullweek-bot@users.noreply.github.com"
+          git add kzp-prices.js kzp-stores.json
+          git commit -m "Цени от КЗП: $(grep -o '[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}' kzp-prices.js | head -1)"
+          git push

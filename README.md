@@ -1,1 +1,25 @@
-# fullweek
+# FullWeek
+
+Седмично меню за семейството по бюджет и списък за пазаруване с реалните цени в избрания магазин (данни на КЗП „Колко струва“). Вход с имейл и парола; профилът се пази и се отваря от всяко устройство.
+
+## Как е устроен
+
+- `index.html`: цялото приложение (статичен сайт, без собствен сървър).
+- `config.js`: адресът и публичният ключ на базата данни (Supabase).
+- `supabase/schema.sql`: таблицата за профилите и правилата, че всеки вижда само своя профил.
+- `kzp-prices.js`, `kzp-stores.json`: цени по вериги и по обекти. Обновяват се автоматично всеки ден от `.github/workflows/update-prices.yml` чрез `tools/update_prices.py`.
+- `recipes-extra.js`: допълнителни рецепти и продукти.
+- `vendor/supabase-2.119.2.js`: библиотеката за вход и база данни (MIT лиценз).
+
+## Пускане (веднъж)
+
+1. **Supabase** (безплатно): supabase.com → New project. После:
+   - SQL Editor → New query → постави съдържанието на `supabase/schema.sql` → Run.
+   - Project Settings → API: копирай *Project URL* и *anon / publishable key* в `config.js`.
+   - Authentication → URL Configuration: в *Site URL* и *Redirect URLs* сложи адреса на сайта (например `https://ИМЕ.github.io/fullweek/`). Нужно е за писмата за потвърждение и за нова парола.
+2. **GitHub Pages**: в хранилището Settings → Pages → Source: *GitHub Actions*. Всяко качване в `main` публикува сайта.
+3. **Цени**: Actions → „Обновяване на цените (КЗП)“ → Run workflow, за да провериш веднага. После върви сам всеки ден.
+
+## Свой домейн
+
+Settings → Pages → Custom domain (например `fullweek.bg`), после добави новия адрес и в Supabase → URL Configuration.
