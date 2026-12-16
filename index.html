@@ -177,7 +177,12 @@ h3{font-family:var(--font-h);font-size:.95rem;margin:0;font-weight:600}
 .pi{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);flex-wrap:wrap}
 .cbody .pi:first-child{border-top:0}
 .pico{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.pico.im{background:#fff;border:1px solid var(--line);overflow:hidden}.pico.im img,.ith.im img{width:100%;height:100%;object-fit:contain;display:block}
+.pico.sm{width:40px;height:40px;border-radius:10px}.pico.sm .ic{width:18px;height:18px}
+.ith{width:34px;height:34px;border-radius:9px;background:var(--soft);color:var(--accent);display:grid;place-items:center;flex:none;overflow:hidden}.ith.im{background:#fff;border:1px solid var(--line)}.ith .ic{width:16px;height:16px}
+.chip.pch{padding-left:6px}.chip.pch img{width:28px;height:28px;border-radius:50%;object-fit:contain;background:#fff}
 .pn{flex:1 1 150px;min-width:0;display:flex;flex-direction:column}.pn b{font-weight:600}.pn small{color:var(--muted);font-size:.77rem}
+.pact{display:flex;align-items:center;gap:8px;margin-left:auto}
 .pp{display:flex;align-items:center;gap:4px;color:var(--orange-t);font-weight:700}
 .inp.price{width:80px;text-align:right;min-height:40px;padding:8px 10px;font-variant-numeric:tabular-nums;color:var(--orange-t);font-weight:700}
 .scard{display:flex;align-items:center;gap:12px}
@@ -222,7 +227,7 @@ h3{font-family:var(--font-h);font-size:.95rem;margin:0;font-weight:600}
 .seg button.on{background:var(--accent);color:#fff}
 .ings,.steps{margin:0;padding:0;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 .ings li{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}.ings li:first-child{border-top:0}
-.ings li span:not(.box){flex:1}.ings b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.ings li>.ith+span{flex:1}.ings b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 .ings .box{width:18px;height:18px;border-radius:5px}
 .steps{counter-reset:s}.steps li{counter-increment:s;display:flex;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}.steps li:first-child{border-top:0}
 .steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--accent-d);font-weight:700;display:grid;place-items:center;font-size:.85rem}
@@ -946,6 +951,11 @@ const IC = {
 const svg = (n, fill) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
 const SLOT_IC = { b: 'cup', l: 'bowl', d: 'plate', s: 'apple' };
 const CAT_IC = { m: 'flame', d: 'cup', v: 'apple', h: 'basket', g: 'bowl', c: 'store', s: 'tag' };
+const PROD_IMG = new Set('kt,lk,dm,kr,mr,cu,ch,mg,ja,bn,lm,zl,tk,pt,gb,sr,kk,ky,ml,ma,ya,pf,pb,km,ps,tn,hl,pi,ri,bo,ls,bra,mk,ol,sl,pd'.split(','));
+const REC_IMG = new Set(['b9']);
+const ingName = id => ING[id].name.replace(/ \(.*\)/, '');
+const pthumb = (id, cls = 'pico') => PROD_IMG.has(id) ? `<span class="${cls} im"><img src="img/prod/${id}.webp" alt="${esc(ingName(id))}" width="80" height="80" loading="lazy" decoding="async"></span>` : `<span class="${cls}" aria-hidden="true">${svg(CAT_IC[ING[id].cat] || 'basket')}</span>`;
+const recPh = (r, T, cls = '') => `<div class="ph ${T}${cls}">${svg(SLOT_IC[T])}${REC_IMG.has(r.id) ? `<img src="img/rec/${r.id}.webp" alt="" loading="lazy" decoding="async">` : ''}</div>`;
 const DSHORT = ['Пон', 'Вт', 'Ср', 'Чет', 'Пет', 'Съб', 'Нед'];
 const chev = (n = 'chev') => `<span class="chev">${svg(n)}</span>`;
 const BRAND = 'FullWeekBG';
@@ -975,7 +985,7 @@ function wizardView() {
   if (UI.step === 1) { const rc = budRec(d); body = `<div class="card"><label class="lbl" for="budget" style="text-align:center">Бюджет на седмица (€)</label><div class="bud"><button class="rb lg" data-act="budm" aria-label="Намали бюджета с 5 €">−</button><input id="budget" class="inp" type="number" inputmode="decimal" min="10" step="1" value="${d.budget}"><button class="rb lg" data-act="budp" aria-label="Увеличи бюджета с 5 €">+</button></div><div class="chips" style="justify-content:center">${[40, 60, 80, 100, 128, 180].map(v => `<button class="chip sm${+d.budget === v ? ' on' : ''}" data-act="bud" data-v="${v}">${v},00 €</button>`).join('')}</div><p class="note" style="text-align:center">Препоръка за твоето домакинство: ${rc[0]},00–${rc[1]},00 €</p></div>${hint('coins', `Ще ти предложим меню в рамките на този бюджет. <span id="budnote">${budNote(d)}</span>`)}`; }
   if (UI.step === 2) body = `<div class="card"><div class="lbl">Алергии и изключени продукти</div><div class="chips grid3">${AVOID_OPTS.map(([k, n]) => chip(d.avoid.includes(k), 'avoid', k, n)).join('')}</div><div class="hr"></div><div class="lbl">Диета</div><div class="chips">${[['all', 'Без диета'], ['veg', 'Вегетарианска'], ['lowcarb', 'Нисковъглехидратна']].map(([k, n]) => chip(d.diet === k, 'diet', k, n)).join('')}</div></div>${hint('shield', 'Няма да включваме ястия с избраните продукти. Информацията за алергените е ориентировъчна, винаги проверявай етикетите.')}`;
   if (UI.step === 3) body = `<div class="apps">${APP_INFO.map(a => appCard(d.appliances.includes(a[0]), a)).join('')}</div>`;
-  if (UI.step === 4) body = `<div class="card"><div class="chips">${PANTRY_CHOICES.map(id => chip(d.pantry.includes(id), 'pan', id, ING[id].name.replace(/ \(.*\)/, ''))).join('')}</div></div>${hint('basket', 'Тези продукти няма да влизат в списъка за пазаруване. Можеш да ги промениш по всяко време от „Продукти“.')}`;
+  if (UI.step === 4) body = `<div class="card"><div class="chips">${PANTRY_CHOICES.map(id => { const on = d.pantry.includes(id); return `<button class="chip pch${on ? ' on' : ''}" data-act="pan" data-v="${id}" aria-pressed="${on}">${PROD_IMG.has(id) ? `<img src="img/prod/${id}.webp" alt="" width="28" height="28" loading="lazy">` : ''}${esc(ingName(id))}${on ? svg('check') : ''}</button>`; }).join('')}</div></div>${hint('basket', 'Тези продукти няма да влизат в списъка за пазаруване. Можеш да ги промениш по всяко време от „Продукти“.')}`;
   if (UI.step === 5) body = `<div class="card"><div class="big" id="maxv">До ${d.maxMin} минути</div><input id="maxmin" class="range" type="range" min="15" max="90" step="5" value="${d.maxMin}" aria-label="Максимално време за готвене в минути"><div class="ticks"><span>15 мин</span><span>30</span><span>45</span><span>60</span><span>75</span><span>90 мин</span></div></div>
   <div class="card"><label class="row between lbl" for="snk">Включи и снакс<input id="snk" type="checkbox" class="sw" ${d.snacks ? 'checked' : ''}></label><div class="hr"></div><label class="row between lbl" for="wrld">Рецепти от цял свят<input id="wrld" type="checkbox" class="sw" ${d.world !== false ? 'checked' : ''}></label><p class="note">Изключи, за да получаваш само български рецепти.</p><div class="hr"></div><label class="row between lbl" for="cmn">Само често срещани продукти<input id="cmn" type="checkbox" class="sw" ${d.common !== false ? 'checked' : ''}></label><p class="note">Без тофу, тахан, оризови нудълс, кокосово мляко и други продукти, които може да ги няма във всеки магазин.</p></div>${hint('clock', 'Ще подбираме рецепти, които се приготвят до това време. В събота и неделя няма ограничение.')}`;
   if (UI.step === 6) body = `<div class="card">${shopPicker(d)}</div>${hint('info', 'Цените са реалните цени на рафта по данни на „Колко струва“ (kolkostruva.bg) на КЗП. Можеш да смениш магазина по всяко време.', 1)}`;
@@ -1008,7 +1018,7 @@ function planView() {
     const idx = S.plan.items.findIndex(i => i.day === d && i.slot === T);
     if (idx < 0) { cols += `<div class="mcol"><div class="slot">${SLOT_NAME[T]}</div><div class="meal empty">Няма подходяща рецепта при твоите ограничения.</div></div>`; continue; }
     const it = S.plan.items[idx], r = REC[it.rid], pc = portionCost(r, ctx), fv = !!S.fav[r.id];
-    cols += `<div class="mcol"><div class="slot">${SLOT_NAME[T]}</div><article class="meal"><div class="ph ${T}">${svg(SLOT_IC[T])}</div><div class="mbody"><button class="mt" data-act="open" data-i="${idx}">${esc(r.title)}</button>
+    cols += `<div class="mcol"><div class="slot">${SLOT_NAME[T]}</div><article class="meal">${recPh(r, T)}<div class="mbody"><button class="mt" data-act="open" data-i="${idx}">${esc(r.title)}</button>
     <div class="meta">${svg('clock')}${r.min} мин · ${r.n.kcal} ккал${r.cuisine !== 'България' ? ' · ' + esc(r.cuisine) : ''}</div>
     <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span><span class="ps"><button class="rb sm" data-act="pm" data-i="${idx}" aria-label="По-малко порции">−</button><span>${num1(it.p)}</span><button class="rb sm" data-act="pp" data-i="${idx}" aria-label="Повече порции">+</button></span></div>
     <div class="acts"><button class="ab" data-act="swap" data-i="${idx}" aria-label="Смени ${esc(r.title)}">${svg('swap')}Смени</button><button class="ab${fv ? ' on' : ''}" data-act="fav" data-v="${r.id}" aria-pressed="${fv}">${svg('heart', fv)}Любима</button></div></div></article></div>`;
@@ -1036,7 +1046,7 @@ function listView() {
     h += `<section class="cat${shut ? ' shut' : ''}"><button class="cath" data-act="cat" data-v="L${c}" aria-expanded="${!shut}">${svg(CAT_IC[c])}<span>${cn}</span><span class="sumc">${eur(sub)}</span>${chev('down')}</button><div class="cbody">`;
     for (const l of ls) {
       const g = ING[l.id], ck = !!S.checked[l.id], lf = leftLabel(l.id, l.left);
-      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt"><b>${esc(g.name)} – ${l.packs} × ${packLabel(l.id)}</b><small>нужни ${niceQty(l.id, l.qty)}${lf ? ' · ' + lf : ''}</small>${em[l.id] && em[l.id].k === 2 ? `<small>в магазина: ${esc(em[l.id].n)} · ${eur(em[l.id].shelf)} на рафта</small>` : ''}</span><span class="pr">${eur(l.cost)}</span></button>`;
+      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span>${pthumb(l.id, 'pico sm')}<span class="lt"><b>${esc(g.name)} – ${l.packs} × ${packLabel(l.id)}</b><small>нужни ${niceQty(l.id, l.qty)}${lf ? ' · ' + lf : ''}</small>${em[l.id] && em[l.id].k === 2 ? `<small>в магазина: ${esc(em[l.id].n)} · ${eur(em[l.id].shelf)} на рафта</small>` : ''}</span><span class="pr">${eur(l.cost)}</span></button>`;
     }
     h += '</div></section>';
   }
@@ -1062,9 +1072,9 @@ function itemsView() {
     h += `<section class="cat"><div class="cath">${svg(CAT_IC[c])}<span>${cn}</span></div><div class="cbody">`;
     for (const a of ls) {
       const id = a[0], g = ING[id], o = pm[id], e = em[id], has = P.pantry.includes(id);
-      h += `<div class="pi"><span class="pico">${svg(CAT_IC[c])}</span><div class="pn"><b>${esc(g.name)}</b><small>опаковка ${packLabel(id)} · ${o ? 'твоя цена от ' + o.d.split('-').reverse().join('.') : e && e.k === 2 ? 'КЗП, в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта, ' + e.d.split('-').reverse().join('.') : e && e.k ? 'КЗП, ' + (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : esc(P.store) + (KZP_STORES[P.store] ? ' · средна цена от ' + KZP_STORES[P.store] + ' обекта в страната' : '')) + ', ' + e.d.split('-').reverse().join('.') + (daysAgo(e.d) > 10 ? ' (по-стара от 10 дни, ориентировъчна)' : '') : (PRICE_NOTE[id] ? PRICE_NOTE[id] : 'ориентир')}</small></div>
-      <label class="pp"><input class="inp price" data-price="${id}" inputmode="decimal" value="${(e ? e.p : g.price).toFixed(2).replace('.', ',')}" aria-label="Цена за опаковка на ${esc(g.name)} в евро"><span>€</span></label>
-      <button class="chip sm${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}">${has ? 'Имам' : 'Нямам'}</button></div>`;
+      h += `<div class="pi">${pthumb(id)}<div class="pn"><b>${esc(g.name)}</b><small>опаковка ${packLabel(id)} · ${o ? 'твоя цена от ' + o.d.split('-').reverse().join('.') : e && e.k === 2 ? 'КЗП, в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта, ' + e.d.split('-').reverse().join('.') : e && e.k ? 'КЗП, ' + (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : esc(P.store) + (KZP_STORES[P.store] ? ' · средна цена от ' + KZP_STORES[P.store] + ' обекта в страната' : '')) + ', ' + e.d.split('-').reverse().join('.') + (daysAgo(e.d) > 10 ? ' (по-стара от 10 дни, ориентировъчна)' : '') : (PRICE_NOTE[id] ? PRICE_NOTE[id] : 'ориентир')}</small></div>
+      <div class="pact"><label class="pp"><input class="inp price" data-price="${id}" inputmode="decimal" value="${(e ? e.p : g.price).toFixed(2).replace('.', ',')}" aria-label="Цена за опаковка на ${esc(g.name)} в евро"><span>€</span></label>
+      <button class="chip sm${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}">${has ? 'Имам' : 'Нямам'}</button></div></div>`;
     }
     h += '</div></section>';
   }
@@ -1106,11 +1116,11 @@ function sheetView() {
   const it = S.plan.items[UI.open]; if (!it) return '';
   const r = REC[it.rid], ctx = ctxNow(), pc = portionCost(r, ctx), rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
   const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
-  const body = tab === 'r' ? `<h3>Необходими продукти <span class="muted">(${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li><span class="box" aria-hidden="true"></span><span>${esc(ING[id].name.replace(/ \(.*\)/, ''))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></li>`).join('')}</ul>
+  const body = tab === 'r' ? `<h3>Необходими продукти <span class="muted">(${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li>${pthumb(id, 'ith')}<span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></li>`).join('')}</ul>
   <h3>Начин на приготвяне</h3><ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>`
     : `<div class="card"><dl class="sum" style="display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:0"><dt>Калории</dt><dd style="margin:0;font-weight:700">${r.n.kcal} ккал</dd><dt>Протеини</dt><dd style="margin:0;font-weight:700">${r.n.p} г</dd><dt>Въглехидрати</dt><dd style="margin:0;font-weight:700">${r.n.c} г</dd><dt>Мазнини</dt><dd style="margin:0;font-weight:700">${r.n.f} г</dd></dl><p class="note">Стойностите са на порция за един човек, ориентировъчно.</p></div>${fl.length ? `<p class="note">Съдържа: ${fl.join(', ')}. Проверявай етикетите на продуктите.</p>` : '<p class="note">Няма отбелязани основни алергени. Проверявай етикетите на продуктите.</p>'}${r.rare.length ? `<p class="note">По-специфични продукти: ${r.rare.map(i => ING[i].name.toLowerCase()).join(', ')}. Може да ги няма във всеки магазин.</p>` : ''}`;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.title)}"><div class="sheet-in">
-  <div class="shero ph ${it.slot}">${svg(SLOT_IC[it.slot])}<button class="rb" data-act="close" aria-label="Затвори">${svg('back')}</button><button class="hb${fv ? ' on' : ''}" data-act="fav" data-v="${r.id}" aria-pressed="${fv}" aria-label="Любима">${svg('heart', fv)}</button></div>
+  <div class="shero ph ${it.slot}">${svg(SLOT_IC[it.slot])}${REC_IMG.has(r.id) ? `<img src="img/rec/${r.id}.webp" alt="" decoding="async">` : ''}<button class="rb" data-act="close" aria-label="Затвори">${svg('back')}</button><button class="hb${fv ? ' on' : ''}" data-act="fav" data-v="${r.id}" aria-pressed="${fv}" aria-label="Любима">${svg('heart', fv)}</button></div>
   <div class="sbody"><h1>${esc(r.title)}</h1>
   <div class="chips tight"><span class="tag">${SLOT_NAME[it.slot]} · ${DAYS[it.day]}</span><span class="tag">${r.cuisine === 'България' ? 'Българска кухня' : esc(r.cuisine)}</span>${r.ap.map(a => `<span class="tag g">${esc(APP_NAME[a] || a)}</span>`).join('')}</div>
   <div class="facts"><span>${svg('clock')}${r.min} мин</span><span>${svg('flame')}${r.n.kcal} ккал</span><span>Порция: <b>${eur(pc)}</b></span></div>
