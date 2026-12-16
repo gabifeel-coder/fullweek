@@ -1,8 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>FullWeek</title>
 <meta name="description" content="FullWeek: седмично меню за семейството по бюджет и списък за пазаруване с реалните цени в твоя магазин.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Концепция: мобилна колона като касова бележка; едно голямо число (сума спрямо бюджет) е водещото, останалото е тихо. */
 :root{
@@ -40,7 +39,7 @@ h2{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--mu
 .eyebrow{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:18px 0 0;font-weight:600}
 .sub{color:var(--muted);margin:0 0 14px}
 .note{color:var(--muted);font-size:.88rem;margin:8px 2px 0}
-.fine{color:var(--muted);font-size:.8rem;margin:10px 2px 0}
+.fine{color:var(--muted);font-size:.8rem;margin:10px 2px 0}.fine a{color:inherit}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .card .note{margin:0}
 .hr{height:1px;background:var(--line)}
@@ -692,7 +691,7 @@ function authView() {
   const links = m === 'login' ? `<button type="button" class="btn ghost" data-act="auth" data-v="signup">Нямам профил: регистрация</button><button type="button" class="ab" data-act="auth" data-v="forgot">Забравена парола?</button>` : m === 'reset' ? '' : `<button type="button" class="btn ghost" data-act="auth" data-v="login">Имам профил: вход</button>`;
   return `<main class="wiz"><div class="brand">${logo()}<span>FullWeek</span></div><p class="eyebrow">Седмично меню по бюджет</p><h1>${head[0]}</h1><p class="sub">${head[1]}</p>
   <form id="authform" class="card" novalidate>${email}${pass}${msg}<button class="btn" type="submit"${UI.authBusy ? ' disabled' : ''}>${UI.authBusy ? 'Момент…' : btn}</button></form>
-  <div class="wizbar" style="flex-direction:column">${links}</div><p class="fine">С регистрацията се съгласяваш данните от профила ти да се пазят, за да работи приложението. Можеш да изтриеш профила си по всяко време от „Настройки“.</p></main>`;
+  <div class="wizbar" style="flex-direction:column">${links}</div><p class="fine">${m === 'signup' ? 'Със създаването на профил приемаш <a href="terms.html" target="_blank">Условията за ползване</a> и потвърждаваш, че си прочел <a href="privacy.html" target="_blank">Политиката за поверителност</a>. ' : ''}Можеш да изтриеш профила си по всяко време от „Настройки“.</p><p class="fine"><a href="privacy.html">Поверителност</a> · <a href="terms.html">Условия</a></p></main>`;
 }
 async function authSubmit() {
   const m = UI.auth || 'login', em = ($('#aemail') || {}).value, pw = ($('#apass') || {}).value;
@@ -909,6 +908,7 @@ function setView() {
   <section class="card"><div class="lbl">Как работи</div><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти от България и от цял свят, без изкуствен интелект. Първо се махат рецептите с твоите алергени, липсващи уреди и прекалено дълго време. После се подреждат по предпочитания и се пълни седмицата така, че сборът от реалните опаковки да влезе в бюджета.</p></section>
   <section class="card"><div class="lbl">Лични данни</div><p class="note">Профилът ти (алергии, диета, град, меню) се пази в защитена база данни и е достъпен само с твоя имейл и парола. Не го продаваме и не го изпращаме на магазини или трети страни.</p></section>
   <section class="card"><div class="lbl">Важно</div><p class="note">Информацията за алергени е ориентировъчна. Проверявай етикетите. Цените са оценки, не оферти. Имената на магазините се ползват само описателно, без партньорство.</p></section>
+  <section class="card"><div class="lbl">Твоите данни</div><p class="note">Изтегли пълно копие на всичко, което пазим за теб: профил, меню, цени, любими и оценки.</p><div class="acts"><button class="btn ghost sm" data-act="export">Изтегли моите данни</button></div><p class="fine"><a href="privacy.html">Политика за поверителност</a> · <a href="terms.html">Условия за ползване</a></p></section>
   <section class="card">${UI.confirmReset ? `<div class="warn">Това изтрива акаунта ти завинаги: профила, плана, любимите и твоите цени.<div class="acts"><button class="btn danger sm" data-act="resetyes">Изтрий всичко</button><button class="btn ghost sm" data-act="resetno">Отказ</button></div></div>` : '<button class="btn ghost" data-act="reset">Изтрий акаунта</button>'}</section>`;
 }
 
@@ -988,6 +988,7 @@ document.addEventListener('click', e => {
     case 'editp': UI.draft = JSON.parse(JSON.stringify(P)); UI.step = 0; UI.wizard = true; window.scrollTo(0, 0); break;
     case 'reset': UI.confirmReset = true; break;
     case 'resetno': UI.confirmReset = false; break;
+    case 'export': { const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), email: USER ? USER.email : null, data: S }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = 'fullweek-moite-danni.json'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('Файлът е изтеглен'); return; }
     case 'resetyes': (async () => { try { await SB.rpc('delete_own_account'); } catch (e) {} try { localStorage.removeItem(cacheKey()); } catch (e) {} await SB.auth.signOut(); toast('Акаунтът е изтрит'); })(); return;
   }
   const y = window.scrollY, sh = document.querySelector('.sheet-in'), sy = sh ? sh.scrollTop : 0;
