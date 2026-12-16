@@ -83,6 +83,11 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 .warn{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:.9rem}
 .warn .acts{margin-top:10px}
 /* вход */
+.authbg{position:fixed;inset:0;z-index:-1;background:var(--bg)}
+.authbg i{position:absolute;inset:0;background:url(img/bg/login-bg.webp) center/cover no-repeat}
+.authbg i::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 75% 45% at 50% 48%,rgba(251,247,238,.55),rgba(251,247,238,0) 100%)}
+.authbg b{display:none}
+.ava img{width:100%;height:100%;object-fit:cover}
 .auth{display:flex;flex-direction:column;gap:14px;padding:44px 4px 40px}
 .hero{text-align:center;padding:6px 0 14px;display:flex;flex-direction:column;align-items:center}
 .hero .logo{width:92px;height:92px}
@@ -177,7 +182,7 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 .foot{display:flex;flex-direction:column;gap:10px;padding:8px 0 10px}
 .src{display:flex;align-items:center;gap:10px;background:var(--peach);color:var(--brown);border:1px solid var(--peach-l);border-radius:999px;padding:10px 16px;font-size:.85rem;font-weight:500}
 .src .ic{width:18px;height:18px;flex:none}
-.side,.dhead,.scrim{display:none}
+.side,.dhead,.scrim,.deco{display:none}
 /* рецепта */
 .sheet{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
 .sheet-in{max-width:560px;margin:0 auto;padding:0 0 calc(40px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
@@ -283,6 +288,9 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 .promo span{position:relative;z-index:1;display:block;max-width:70%}
 .promo img{position:absolute;width:74px;height:74px;object-fit:contain;mix-blend-mode:multiply}
 @media (min-width:1000px){
+  .authbg i{inset:0 auto 0 0;width:30vw;-webkit-mask-image:linear-gradient(90deg,#000 55%,transparent);mask-image:linear-gradient(90deg,#000 55%,transparent)}
+  .authbg i::after{display:none}
+  .authbg b{display:block;position:absolute;inset:0 0 0 auto;width:30vw;background:url(img/bg/side-kitchen.webp) left center/cover no-repeat}
   body{padding:0}
   #app{max-width:none;padding:0}
   .shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
@@ -313,6 +321,11 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
   #toast{bottom:28px}
   .sheet{background:rgba(31,45,31,.45);padding:30px 16px}
   .sheet-in{background:var(--bg);border-radius:24px;padding:4px 24px 28px;max-width:640px}
+}
+@media (min-width:1440px){
+  .shell{grid-template-columns:240px minmax(0,1fr) 230px}
+  .deco{display:block;grid-column:3;grid-row:1;position:sticky;top:0;height:100vh;background:linear-gradient(90deg,var(--bg),rgba(251,247,238,0) 30%),url(img/bg/side-kitchen.webp) 78% center/cover no-repeat}
+  .content{grid-column:2;grid-row:1}
 }
 @media (min-width:1000px) and (max-width:1240px){.meals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -880,7 +893,7 @@ function authView() {
   const pass = m !== 'forgot' ? `<div class="ifield">${svg('lock')}<input id="apass" class="inp" type="password" minlength="8" placeholder="${m === 'reset' ? 'Нова парола' : 'Парола'}" aria-label="${m === 'reset' ? 'Нова парола' : 'Парола'}" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" required style="padding-right:48px"><button type="button" class="eye" data-act="eye" aria-label="Покажи паролата">${svg('eye')}</button></div>${m !== 'login' ? '<p class="note" style="margin-top:-6px">Поне 8 знака.</p>' : ''}` : '';
   const btn = { login: 'Влез', signup: 'Създай профил', forgot: 'Изпрати линк', reset: 'Запази паролата' }[m];
   const links = m === 'login' ? `<button type="button" class="btn alt" data-act="auth" data-v="signup">Нямам профил: регистрация</button><button type="button" class="lnk" data-act="auth" data-v="forgot">Забравена парола?</button>` : m === 'reset' ? '' : `<button type="button" class="btn alt" data-act="auth" data-v="login">Имам профил: вход</button>`;
-  return `<main class="auth">${hero}${head ? `<h1>${head}</h1>` : ''}${m === 'forgot' ? '<p class="note" style="text-align:center;margin:0">Ще ти изпратим линк за нова парола.</p>' : ''}<form id="authform" novalidate>${email}${pass}${msg}<button class="btn" type="submit"${UI.authBusy ? ' disabled' : ''}>${UI.authBusy ? 'Момент…' : btn}</button></form>
+  return `<div class="authbg" aria-hidden="true"><i></i><b></b></div><main class="auth">${hero}${head ? `<h1>${head}</h1>` : ''}${m === 'forgot' ? '<p class="note" style="text-align:center;margin:0">Ще ти изпратим линк за нова парола.</p>' : ''}<form id="authform" novalidate>${email}${pass}${msg}<button class="btn" type="submit"${UI.authBusy ? ' disabled' : ''}>${UI.authBusy ? 'Момент…' : btn}</button></form>
   <div class="links">${links}</div>${m === 'signup' ? '<p class="fine" style="text-align:center">Със създаването на профил приемаш <a href="terms.html" target="_blank">Условията за ползване</a> и потвърждаваш, че си прочел <a href="privacy.html" target="_blank">Политиката за поверителност</a>.</p>' : ''}<p class="legal"><a href="privacy.html">Поверителност</a> · <a href="terms.html">Условия</a></p></main>`;
 }
 async function authSubmit() {
@@ -1003,7 +1016,7 @@ const svg = (n, fill) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"
 const SLOT_IC = { b: 'cup', l: 'bowl', d: 'plate', s: 'apple' };
 const CAT_IC = { m: 'flame', d: 'cup', v: 'apple', h: 'basket', g: 'bowl', c: 'store', s: 'coin' };
 const PROD_IMG = new Set('kt,lk,dm,kr,mr,cu,ch,mg,ja,bn,lm,zl,tk,pt,gb,sr,kk,ky,ml,ma,ya,pf,pb,km,ps,tn,hl,pi,ri,bo,ls,bra,mk,ol,sl,pd'.split(','));
-const REC_IMG = new Set(['b9']);
+const REC_IMG = new Set('b1,b2,b3,b4,b5,b6,b7,b8,b9,b10,b11,s1,s2,s3,s4,s5,s6,r1,r2,r3,r4,r5,r6'.split(','));
 const ingName = id => ING[id].name.replace(/ \(.*\)/, '');
 const recPh = (r, T, cls = '') => `<div class="ph ${T}${cls}">${svg(SLOT_IC[T])}${REC_IMG.has(r.id) ? `<img src="img/rec/${r.id}.webp" alt="" loading="lazy" decoding="async">` : ''}</div>`;
 const DSHORT = ['Пон', 'Вт', 'Ср', 'Чет', 'Пет', 'Съб', 'Нед'];
@@ -1152,7 +1165,7 @@ function setView() {
   const favs = Object.keys(S.fav).filter(id => REC[id]).map(id => REC[id].title);
   const mail = USER ? USER.email : '';
   return `<h1 class="ptitle">Настройки</h1>
-  <section class="prof"><div class="ava" aria-hidden="true">${svg('people')}</div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>${P.adults} възрастни, ${P.children} деца</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${town ? esc(town) + ' · ' : ''}${esc(P.store)}</p></div></section>
+  <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>${P.adults} възрастни, ${P.children} деца</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${town ? esc(town) + ' · ' : ''}${esc(P.store)}</p></div></section>
   <div class="srows">
   ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${P.avoid.length ? 'без: ' + P.avoid.map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
   ${row('acc', 'lock', 'Акаунт и сигурност', `<p class="note">Влязъл си като <b>${esc(mail)}</b>. ${SYNC === 'cloud' ? 'Профилът е запазен. На всяко устройство влизаш със същия имейл и парола.' : SYNC === 'loading' ? 'Зареждам профила…' : SYNC === 'error' ? 'Не успях да запазя профила на сървъра. Ще опитам пак при следващата промяна.' : ''}</p>${UI.chpw ? `<label class="lbl" for="newpw">Нова парола</label><input id="newpw" class="inp" type="password" minlength="8" autocomplete="new-password"><div class="acts"><button class="btn sm" data-act="chpwsave">Запази</button><button class="btn ghost sm" data-act="chpw">Отказ</button></div>` : ''}<div class="acts">${UI.chpw ? '' : '<button class="btn ghost sm" data-act="chpw">Смени паролата</button>'}<button class="btn ghost sm" data-act="logout">${svg('logout')}Изход</button></div><div class="hr"></div><p class="note">Профилът ти се пази в защитена база данни и е достъпен само с твоя имейл и парола. Не го продаваме и не го изпращаме на магазини.</p><div class="acts"><button class="btn ghost sm" data-act="export">${svg('download')}Изтегли моите данни</button></div><p class="fine"><a href="privacy.html">Политика за поверителност</a> · <a href="terms.html">Условия за ползване</a></p>`)}
@@ -1192,7 +1205,7 @@ function appView() {
   const lead = UI.tab === 'plan' ? `<button class="ib" data-act="drawer" aria-label="Меню" aria-expanded="${!!UI.drawer}">${svg('menu')}</button>` : `<button class="ib" data-act="tab" data-v="plan" aria-label="Към плана">${svg('back')}</button>`;
   const trail = UI.tab === 'plan' ? `<button class="ib" data-act="bell" aria-label="Известия">${svg('bell')}</button>` : '<span></span>';
   return `<div class="shell"><aside class="side${UI.drawer ? ' open' : ''}" aria-label="Меню">${brand()}${side.map(([k, n, ic]) => { const on = k === 'favs' ? UI.tab === 'set' && UI.sopen === 'fav' : UI.tab === k && !(k === 'set' && UI.sopen === 'fav'); return `<button class="snav${on ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${on}">${svg(ic)}<span>${n}</span></button>`; }).join('')}<div class="promo"><span>Седмично меню на разумен бюджет</span><img src="img/prod/cu.webp" alt="" style="right:-6px;bottom:-4px"><img src="img/prod/dm.webp" alt="" style="right:42px;bottom:-14px;width:62px;height:62px"></div></aside><div class="scrim${UI.drawer ? ' open' : ''}" data-act="drawer"></div>
-  <div class="content"><header class="top">${lead}${brand(false)}${trail}</header><main class="main">${body}</main></div></div>
+  <div class="deco" aria-hidden="true"></div><div class="content"><header class="top">${lead}${brand(false)}${trail}</header><main class="main">${body}</main></div></div>
   <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${UI.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}" aria-current="${UI.tab === k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}`;
 }
 
