@@ -288,6 +288,14 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 .cnt{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--orange);color:#fff;font-style:normal;font-size:.75rem;font-weight:700;padding:0 5px;margin-left:4px}
 .pcard .m .bad{color:var(--bad);font-weight:600}
 .akind{margin:0 0 4px}
+.mems{display:flex;flex-direction:column;gap:8px}
+.memc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font:inherit;color:var(--ink)}
+.memc .mtx{flex:1;display:flex;flex-direction:column;gap:2px}
+.memc small{color:var(--muted);font-size:.84rem}
+.mava{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700;font-family:var(--font-h);flex:none}
+.mava.ch{background:var(--orange)}
+.mform{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--accent);border-radius:12px;padding:12px;background:var(--surface)}
+.danger-t{color:var(--bad)!important;border-color:var(--bad)!important}
 .nearb{display:flex;flex-direction:column;gap:8px;background:var(--peach);border:1px solid var(--peach-l);border-radius:12px;padding:12px}
 .nearb p{margin:0;font-size:.9rem}
 .near{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;font:inherit;color:var(--ink)}
@@ -601,6 +609,11 @@ const APP_INFO = [
 const APPLIANCES = APP_INFO.map(a => a[0]);
 const APP_NAME = Object.fromEntries(APP_INFO.map(a => [a[0], a[1]]));
 const appCard = (on, a) => `<button class="appc${on ? ' on' : ''}" data-act="app" data-v="${esc(a[0])}" aria-pressed="${on}"><img src="img/app/${a[2]}.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span>${esc(a[1])}</span>${on ? `<i class="appck">${svg('check')}</i>` : ''}</button>`;
+// Членове на семейството: всеки със свои алергии. Менюто изключва алергиите на всички.
+const REL = [['me', 'Аз'], ['sp', 'Съпруг/а'], ['ch', 'Дете'], ['mo', 'Майка'], ['fa', 'Баща'], ['gp', 'Баба/дядо'], ['ot', 'Роднина']];
+const relName = r => (REL.find(x => x[0] === r) || REL[6])[1];
+const avoidOf = pr => { const m = (pr && pr.members) || []; if (!m.length) return (pr && pr.avoid) || []; const s = new Set(pr.avoid || []); m.forEach(x => (x.av || []).forEach(a => s.add(a))); return [...s]; };
+const memName = (x, i, all) => x.n || (relName(x.r) + (all.filter(y => !y.n && y.r === x.r).length > 1 ? ' ' + (all.filter((y, j) => j <= i && !y.n && y.r === x.r).length) : ''));
 const AVOID_OPTS = [['gluten','Глутен'],['lactose','Лактоза'],['nuts','Ядки'],['egg','Яйца'],['soy','Соя'],['sesame','Сусам'],['pork','Свинско'],['beef','Говеждо'],['chicken','Пилешко'],['fish','Риба']];
 
 // ===== Цени от КЗП „Колко струва“: медиана по вериги за цялата страна (файл kzp-prices.js). Вградените данни по-долу са резерва (Монтана, 14.12.2026). =====
@@ -699,7 +712,7 @@ function allowed(r, slot, day, pr){
   if (!(r.slots.includes(slot))) return false;
   if (pr.world === false && r.cuisine !== 'България') return false;
   if (pr.common !== false && r.rare.length) return false;
-  for (const a of (pr.avoid || [])) if (r.flags.has(a)) return false;
+  for (const a of avoidOf(pr)) if (r.flags.has(a)) return false;
   if (pr.diet === 'veg' && !r.veg) return false;
   if (pr.diet === 'lowcarb' && !r.lowcarb) return false;
   for (const ap of r.ap) if (!pr.appliances.includes(ap)) return false;
@@ -1200,13 +1213,13 @@ const minLbl = m => m >= 60 ? '60+' : m;
 function wizardView() {
   const d = UI.draft, st = WIZ[UI.step], last = UI.step === WIZ.length - 1;
   let body = '';
-  if (UI.step === 0) body = `${stepper('Възрастни', d.adults, 'adults', 1, 8)}${stepper('Деца', d.children, 'children', 0, 8)}<div class="lbl" style="margin-top:6px">Кои хранения да планираме?</div><div class="chips">${[['b', 'Закуска'], ['l', 'Обяд'], ['d', 'Вечеря'], ['s', 'Снакс']].map(([k, n]) => chip(k === 's' ? !!d.snacks : mealsOf(d).includes(k), 'meal', k, n)).join('')}</div>${hint('people', 'Ще планираме порции и количества според вашето семейство.')}`;
+  if (UI.step === 0) body = `${d.members && d.members.length ? `<div class="hint">${svg('people')}<div>${d.adults} възрастни и ${d.children} деца според членовете на семейството. Добавяте и махате хора от Настройки → Членове на семейството.</div></div>` : stepper('Възрастни', d.adults, 'adults', 1, 8) + stepper('Деца', d.children, 'children', 0, 8)}<div class="lbl" style="margin-top:6px">Кои хранения да планираме?</div><div class="chips">${[['b', 'Закуска'], ['l', 'Обяд'], ['d', 'Вечеря'], ['s', 'Снакс']].map(([k, n]) => chip(k === 's' ? !!d.snacks : mealsOf(d).includes(k), 'meal', k, n)).join('')}</div>${hint('people', 'Ще планираме порции и количества според вашето семейство.')}`;
   if (UI.step === 1) body = `<div class="bud"><button class="rb lg" data-act="budm" aria-label="Намали бюджета с 5 €">−</button><input id="budget" class="inp" inputmode="decimal" autocomplete="off" aria-label="Бюджет на седмица в евро" value="${fmtBud(d.budget)}"><button class="rb lg" data-act="budp" aria-label="Увеличи бюджета с 5 €">+</button></div><div class="chips bch">${[40, 60, 80, 100].map(v => `<button class="chip${+d.budget === v ? ' on' : ''}" data-act="bud" data-v="${v}" aria-pressed="${+d.budget === v}">${v},00 €</button>`).join('')}</div>${hint('coins', 'Ще ви предложим меню в рамките на този бюджет.')}`;
   if (UI.step === 2) {
     const names = Object.fromEntries(AVOID_OPTS), extra = d.avoid.some(k => !AV_MAIN.includes(k)) || d.diet !== 'all';
     body = `<div class="chips grid3">${chip(!d.avoid.length && d.diet === 'all', 'avoidnone', '', 'Няма')}${AV_MAIN.map(k => chip(d.avoid.includes(k), 'avoid', k, names[k])).join('')}${chip(!!UI.amore || extra, 'avoidmore', '', 'Друго')}</div>
     ${UI.amore ? `<div class="more"><div class="lbl">Други продукти</div><div class="chips">${AVOID_OPTS.filter(([k]) => !AV_MAIN.includes(k)).map(([k, n]) => chip(d.avoid.includes(k), 'avoid', k, n)).join('')}</div><div class="lbl">Диета</div><div class="chips">${[['all', 'Без диета'], ['veg', 'Вегетарианска'], ['lowcarb', 'Нисковъглехидратна']].map(([k, n]) => chip(d.diet === k, 'diet', k, n)).join('')}</div></div>` : ''}
-    ${hint('shield', 'Няма да включваме ястия с избраните алергени.')}<p class="note">Информацията за алергените е ориентировъчна. Винаги проверявайте етикетите.</p>`;
+    ${hint('shield', 'Няма да включваме ястия с избраните алергени.')}<p class="note">Алергии на отделен човек добавяте в Настройки → Членове на семейството.</p><p class="note">Информацията за алергените е ориентировъчна. Винаги проверявайте етикетите.</p>`;
   }
   if (UI.step === 3) body = `<div class="apps">${APP_INFO.map(a => appCard(d.appliances.includes(a[0]), a)).join('')}</div>`;
   if (UI.step === 4) body = `<div class="chips">${PANTRY_CHOICES.map(id => chip(d.pantry.includes(id), 'pan', id, ingName(id))).join('')}</div>${hint('basket', 'Ще го имаме предвид при планиране на менюто.')}`;
@@ -1328,7 +1341,8 @@ function setView() {
   return `<h1 class="ptitle">Настройки</h1>
   <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>${P.adults} възрастни, ${P.children} деца</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${town ? esc(town) + ' · ' : ''}${esc(P.store)}</p></div></section>
   <div class="srows">
-  ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${slotsOf(P).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${P.avoid.length ? 'без: ' + P.avoid.map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
+  ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${slotsOf(P).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${avoidOf(P).length ? 'без: ' + avoidOf(P).map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
+  ${row('mem', 'people', 'Членове на семейството', memPanel())}
   ${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
   ${row('shop', 'store', 'Супермаркет и град', `${shopPicker()}<div class="lbl">Всички вериги</div><div class="stores">${STORES.slice(0, -1).map(s => storeTile(s, !P.sid && P.store === s)).join('')}</div><p class="note">Твоят квартален магазин го няма? Собственикът може да го регистрира в сайта: Регистрация → За магазин.</p><p class="note">${P.sid ? 'Цените са въведени от самия магазин.' : sh ? 'Списъкът и бюджетът се смятат по цените на рафта в този обект към ' + K.date.split('-').reverse().join('.') + ' (данни на КЗП).' : 'Избери град и обект, за да са цените точно от твоя магазин.'} Имената на магазините се ползват само описателно, без партньорство.</p>`)}
   ${NET.admin ? row('adm', 'shield', 'Магазини за одобрение' + (NET.shops.some(x => x.status === 'pending') ? ` <i class="cnt">${NET.shops.filter(x => x.status === 'pending').length}</i>` : ''), admPanel()) : ''}
@@ -1338,6 +1352,24 @@ function setView() {
 }
 
 const accPanel = () => `<p class="note">Влязъл си като <b>${esc(USER ? USER.email : '')}</b>. ${SYNC === 'cloud' ? 'Профилът е запазен. На всяко устройство влизаш със същия имейл и парола.' : SYNC === 'loading' ? 'Зареждам профила…' : SYNC === 'error' ? 'Не успях да запазя профила на сървъра. Ще опитам пак при следващата промяна.' : ''}</p>${UI.chpw ? `<label class="lbl" for="newpw">Нова парола</label><input id="newpw" class="inp" type="password" minlength="8" autocomplete="new-password"><div class="acts"><button class="btn sm" data-act="chpwsave">Запази</button><button class="btn ghost sm" data-act="chpw">Отказ</button></div>` : ''}<div class="acts">${UI.chpw ? '' : '<button class="btn ghost sm" data-act="chpw">Смени паролата</button>'}<button class="btn ghost sm" data-act="logout">${svg('logout')}Изход</button></div><div class="hr"></div><p class="note">Профилът ти се пази в защитена база данни и е достъпен само с твоя имейл и парола. Не го продаваме и не го изпращаме на магазини.</p><div class="acts"><button class="btn ghost sm" data-act="export">${svg('download')}Изтегли моите данни</button></div><p class="fine"><a href="privacy.html">Политика за поверителност</a> · <a href="terms.html">Условия за ползване</a></p>`;
+// Ако още няма членове, ги създаваме от броя възрастни и деца, за да ги допълни човек.
+const defMembers = P => { const m = [{ r: 'me', n: '', av: [] }]; for (let i = 1; i < P.adults; i++) m.push({ r: i === 1 ? 'sp' : 'ot', n: '', av: [] }); for (let i = 0; i < P.children; i++) m.push({ r: 'ch', n: '', av: [] }); return m; };
+const ensureMembers = P => { if (!P.members || !P.members.length) P.members = defMembers(P); };
+const syncCounts = P => { const m = P.members || []; if (!m.length) return; P.children = m.filter(x => x.r === 'ch').length; P.adults = Math.max(1, m.length - P.children); };
+const memPanel = () => {
+  const P = S.profile, names = Object.fromEntries(AVOID_OPTS), m = P.members && P.members.length ? P.members : defMembers(P);
+  const form = () => { const d = UI.mdraft; return `<div class="mform"><label class="lbl" for="mname">Име (по желание)</label><input id="mname" class="inp" maxlength="24" placeholder="Например Мария" value="${esc(d.n || '')}">
+    <div class="lbl">Кой е</div><div class="chips">${REL.map(([k, n]) => chip(d.r === k, 'mrel', k, n)).join('')}</div>
+    <div class="lbl">Алергии и храни, които не яде</div><div class="chips">${AVOID_OPTS.map(([k, n]) => chip(d.av.includes(k), 'mav', k, n)).join('')}</div>
+    <div class="acts"><button class="btn sm" data-act="msave">Запази</button><button class="btn ghost sm" data-act="mcancel">Отказ</button>${UI.medit !== 'new' && m.length > 1 ? '<button class="btn ghost sm danger-t" data-act="mdel">Премахни</button>' : ''}</div></div>`; };
+  let h = '<p class="note">Добавете всеки от семейството и отбележете неговите алергии. Менюто и списъкът за пазаруване пропускат ястията, които не стават за някого от вас.</p><div class="mems">';
+  m.forEach((x, i) => {
+    h += UI.medit === i ? form() : `<button class="memc" data-act="medit" data-v="${i}"><span class="mava${x.r === 'ch' ? ' ch' : ''}" aria-hidden="true">${esc((memName(x, i, m)[0] || '?').toUpperCase())}</span><span class="mtx"><b>${esc(memName(x, i, m))}</b><small>${x.n ? esc(relName(x.r)) + ' · ' : ''}${(x.av || []).length ? 'без: ' + x.av.map(k => names[k].toLowerCase()).join(', ') : 'няма алергии'}</small></span>${chev()}</button>`;
+  });
+  h += '</div>' + (UI.medit === 'new' ? form() : '<button class="btn ghost sm" data-act="madd">+ Добави член на семейството</button>');
+  if (P.avoid.length) h += `<p class="note">За цялото семейство (от въпросника): без ${P.avoid.map(k => names[k].toLowerCase()).join(', ')}.</p>`;
+  return h + '<p class="note">Името е само за вас, за да различавате хората. Алергиите са данни за здравето: въвеждайте ги със съгласието на човека, а за децата като родител.</p>';
+};
 const ST_LBL = { pending: 'чака одобрение', ok: 'одобрен', no: 'отказан' };
 const admPanel = () => {
   const l = NET.shops.slice().sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.created_at).localeCompare(String(a.created_at)));
@@ -1464,6 +1496,20 @@ document.addEventListener('click', e => {
     case 'budm': d.budget = Math.max(10, (Math.round(+d.budget) || 10) - 5); break;
     case 'budp': d.budget = (Math.round(+d.budget) || 0) + 5; break;
     case 'avoid': tgl(d.avoid, v); break;
+    case 'medit': ensureMembers(P); UI.medit = +v; UI.mdraft = JSON.parse(JSON.stringify(P.members[+v])); UI.mdraft.av = UI.mdraft.av || []; break;
+    case 'madd': ensureMembers(P); UI.medit = 'new'; UI.mdraft = { r: P.members.some(x => x.r === 'me') ? 'ch' : 'me', n: '', av: [] }; setTimeout(() => { const n = $('#mname'); if (n) n.focus(); }); break;
+    case 'mrel': UI.mdraft.r = v; break;
+    case 'mav': tgl(UI.mdraft.av, v); break;
+    case 'mcancel': UI.medit = null; UI.mdraft = null; break;
+    case 'mdel': { const x = P.members[UI.medit]; P.members.splice(UI.medit, 1); if (!P.members.some(y => y.r !== 'ch')) { P.members.splice(UI.medit, 0, x); toast('В семейството трябва да има поне един възрастен'); return; } UI.medit = null; UI.mdraft = null; syncCounts(P); newPlan(true); save(); toast('Менюто е обновено'); break; }
+    case 'msave': { const dr = UI.mdraft; dr.n = (($('#mname') || {}).value || '').trim().slice(0, 24); const was = UI.medit === 'new' ? null : P.members[UI.medit];
+      const test = P.members.slice(); if (was) test[UI.medit] = dr; else test.push(dr);
+      if (!test.some(y => y.r !== 'ch')) { toast('В семейството трябва да има поне един възрастен'); return; }
+      if (test.length > 12) { toast('До 12 души'); return; }
+      P.members = test; UI.medit = null; UI.mdraft = null; syncCounts(P);
+      const before = S.plan ? S.plan.items.map(i => i.rid).join() : '', need = !was || was.r !== dr.r || String(was.av) !== String(dr.av);
+      if (need) { newPlan(true); toast(S.plan.items.map(i => i.rid).join() !== before ? 'Менюто е обновено според ' + (dr.n || relName(dr.r).toLowerCase()) : 'Запазено'); } else toast('Запазено');
+      save(); break; }
     case 'meal': if (v === 's') d.snacks = !d.snacks; else { const m = mealsOf(d).slice(), k = m.indexOf(v); if (k >= 0) { if (m.length === 1) { toast('Остави поне едно хранене'); return; } m.splice(k, 1); } else m.push(v); d.meals = SLOT_ORDER.filter(T => m.includes(T)); } break;
     case 'diet': d.diet = v; break;
     case 'app': tgl(d.appliances, v); break;
@@ -1533,6 +1579,7 @@ document.addEventListener('submit', e => { const f = e.target; if (!f.classList 
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aemail') UI.authEmail = t.value;
+  if (t.id === 'mname' && UI.mdraft) UI.mdraft.n = t.value;
   if (t.id === 'town') { const box = $('#townsug'); if (box) { const m = t.value.trim() ? townMatches(t.value) : []; box.innerHTML = m.map(c => `<button type="button" class="tsug" data-act="town" data-v="${esc(c)}">${esc(plLabel(c))}${window.KZPS.towns[c] ? '' : ' <small class="muted">· без магазини в данните, ще покажем най-близките</small>'}</button>`).join(''); } }
   if (t.id === 'budget') { UI.draft.budget = parseFloat(String(t.value).replace(/[^0-9,.]/g, '').replace(',', '.')) || 0; }
   if (t.id === 'maxmin') { const v = +t.value; UI.draft.maxMin = v >= 60 ? 90 : v; $('#maxv').textContent = 'До ' + minLbl(UI.draft.maxMin) + ' минути'; t.style.setProperty('--p', ((v - 15) / 45 * 100) + '%'); }
