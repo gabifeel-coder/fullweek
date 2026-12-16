@@ -1016,7 +1016,7 @@ const svg = (n, fill) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"
 const SLOT_IC = { b: 'cup', l: 'bowl', d: 'plate', s: 'apple' };
 const CAT_IC = { m: 'flame', d: 'cup', v: 'apple', h: 'basket', g: 'bowl', c: 'store', s: 'coin' };
 const PROD_IMG = new Set('kt,lk,dm,kr,mr,cu,ch,mg,ja,bn,lm,zl,tk,pt,gb,sr,kk,ky,ml,ma,ya,pf,pb,km,ps,tn,hl,pi,ri,bo,ls,bra,mk,ol,sl,pd'.split(','));
-const REC_IMG = new Set('b1,b2,b3,b4,b5,b6,b7,b8,b9,b10,b11,s1,s2,s3,s4,s5,s6,r1,r2,r3,r4,r5,r6'.split(','));
+const REC_IMG = new Set('b1,b10,b11,b2,b3,b4,b5,b6,b7,b8,b9,r1,r10,r11,r12,r13,r14,r15,r16,r17,r18,r19,r2,r20,r21,r22,r23,r24,r25,r26,r27,r28,r29,r3,r4,r5,r6,r7,r8,r9,s1,s2,s3,s4,s5,s6'.split(','));
 const ingName = id => ING[id].name.replace(/ \(.*\)/, '');
 const recPh = (r, T, cls = '') => `<div class="ph ${T}${cls}">${svg(SLOT_IC[T])}${REC_IMG.has(r.id) ? `<img src="img/rec/${r.id}.webp" alt="" loading="lazy" decoding="async">` : ''}</div>`;
 const DSHORT = ['Пон', 'Вт', 'Ср', 'Чет', 'Пет', 'Съб', 'Нед'];
