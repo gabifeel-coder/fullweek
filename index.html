@@ -288,6 +288,13 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 .cnt{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--orange);color:#fff;font-style:normal;font-size:.75rem;font-weight:700;padding:0 5px;margin-left:4px}
 .pcard .m .bad{color:var(--bad);font-weight:600}
 .akind{margin:0 0 4px}
+.nearb{display:flex;flex-direction:column;gap:8px;background:var(--peach);border:1px solid var(--peach-l);border-radius:12px;padding:12px}
+.nearb p{margin:0;font-size:.9rem}
+.near{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;font:inherit;color:var(--ink)}
+.near small{color:var(--muted);font-size:.82rem}
+.near.on{border-color:var(--accent)}
+.near .appck{top:50%;right:10px;transform:translateY(-50%)}
+.tsug small{font-size:.8rem}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){#toast,.chev .ic{transition:none}}
@@ -991,8 +998,33 @@ const shopName = (chain, raw) => { let t = String(raw || '').replace(/\s+/g, ' '
 const CYR2LAT = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sht',ъ:'a',ь:'y',ю:'yu',я:'ya',ѝ:'i'};
 const townKey = t => String(t || '').toLowerCase().replace(/[а-яѝ]/g, c => CYR2LAT[c] || c).replace(/q/g, 'ya').replace(/w/g, 'v').replace(/x/g, 'h').replace(/4/g, 'ch').replace(/6/g, 'sh').replace(/sht/g, 'st').replace(/dzh|dj|dz/g, 'z').replace(/zh/g, 'z').replace(/ts/g, 'c').replace(/ch/g, 'c').replace(/sh/g, 's').replace(/kh/g, 'h').replace(/[jy]/g, '').replace(/i(?=[aeiou])/g, '').replace(/u/g, 'a').replace(/([a-z])\1+/g, '$1').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const townLabel = c => { const K = window.KZPS, t = K.towns[c]; return t[0] + (t[1] && t[1] !== t[0] ? ', обл. ' + t[1] : ''); };
-const townMatches = q => { const K = window.KZPS; if (!K) return []; const k = townKey(q.split(',')[0]); if (!k) return []; const all = Object.keys(K.towns), n = c => townKey(K.towns[c][0]); const a = all.filter(c => n(c) === k), b = all.filter(c => n(c) !== k && n(c).startsWith(k)), d = all.filter(c => !n(c).startsWith(k) && n(c).split(' ').some(w => w.startsWith(k))); const cnt = c => Object.values(K.chains).reduce((x, l) => x + l.filter(s => s[1] === c).length, 0); return a.concat(b.sort((x, y) => cnt(y) - cnt(x)), d).slice(0, 8); };
-const setTown = code => { const K = window.KZPS; const P = (UI.wizard || !S.profile) ? UI.draft : S.profile; delete P.sid; if (!(K.chains[P.store] || []).some(s => s[1] === code)) { const best = Object.keys(K.chains).map(c => [c, K.chains[c].filter(s => s[1] === code).length]).sort((a, b) => b[1] - a[1])[0]; if (best && best[1]) P.store = best[0]; } const sh = (K.chains[P.store] || []).filter(s => s[1] === code); P.town = code; P.shop = sh.length ? bestShop(P.store, code)[0] : ''; save(); render(); if (P.shop) toast('Цените са от ' + P.store + ', ' + shopName(P.store, P.shop)); };
+// Всички населени места в България (places.json), за да може да се избере и село. Зарежда се при нужда.
+let PL = null, PL_ASK = false;
+const needPlaces = () => { if (PL || PL_ASK) return; PL_ASK = true; fetch('places.json').then(r => r.json()).then(j => { PL = j; render(); }).catch(() => { PL_ASK = false; }); };
+const plLabel = c => { const p = PL && PL[c]; if (!p) return window.KZPS && window.KZPS.towns[c] ? townLabel(c) : ''; return p[5] === 'с' ? `с. ${p[0]}, общ. ${p[1]}, обл. ${p[2]}` : p[0] + (p[2] !== p[0] ? ', обл. ' + p[2] : ''); };
+const plShort = lbl => String(lbl || '').split(',')[0];
+const km = (a, b) => { const r = Math.PI / 180, x = (b[4] - a[4]) * r * Math.cos((a[3] + b[3]) / 2 * r), y = (b[3] - a[3]) * r; return Math.sqrt(x * x + y * y) * 6371; };
+const storesIn = c => { const K = window.KZPS; return Object.keys(K.chains).map(ch => [ch, K.chains[ch].filter(s => s[1] === c).length]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+// Най-близките градове с обекти в данните на КЗП (по права линия).
+const nearTowns = (code, n = 4) => { const K = window.KZPS, h = PL && PL[code]; if (!K || !h) return []; return Object.keys(K.towns).filter(c => PL[c] && c !== code).map(c => [c, km(h, PL[c])]).sort((a, b) => a[1] - b[1]).slice(0, n); };
+const townMatches = q => { const K = window.KZPS; if (!K) return []; const k = townKey(q.split(',')[0].replace(/^\s*(с|гр|s|gr)\.\s*/i, '')); if (!k) return [];
+  const has = c => !!K.towns[c], cnt = c => has(c) ? Object.values(K.chains).reduce((x, l) => x + l.filter(s => s[1] === c).length, 0) : 0;
+  const all = PL ? Object.keys(PL) : Object.keys(K.towns), nm = c => townKey(PL && PL[c] ? PL[c][0] : K.towns[c][0]);
+  const rank = (x, y) => (cnt(y) - cnt(x)) || ((PL && PL[x] && PL[x][5] === 'с' ? 1 : 0) - (PL && PL[y] && PL[y][5] === 'с' ? 1 : 0)) || nm(x).length - nm(y).length;
+  const a = all.filter(c => nm(c) === k).sort(rank), b = all.filter(c => nm(c) !== k && nm(c).startsWith(k)).sort(rank), d = all.filter(c => !nm(c).startsWith(k) && nm(c).split(' ').some(w => w.startsWith(k))).sort(rank);
+  return a.concat(b, d).slice(0, 8); };
+const setTown = (code, keepHome) => { const K = window.KZPS; const P = (UI.wizard || !S.profile) ? UI.draft : S.profile; delete P.sid;
+  if (!K.towns[code]) {
+    // Село или град без обекти в данните на КЗП: пазаруваме в най-близкия град с магазини.
+    const nb = nearTowns(code)[0]; if (!nb) { toast('Няма данни за магазини наблизо'); return; }
+    P.home = code; P.homeName = plLabel(code); code = nb[0];
+  } else if (!keepHome) { delete P.home; delete P.homeName; }
+  if (!(K.chains[P.store] || []).some(s => s[1] === code)) { const best = storesIn(code)[0]; if (best) P.store = best[0]; }
+  const sh = (K.chains[P.store] || []).filter(s => s[1] === code); P.town = code; P.shop = sh.length ? bestShop(P.store, code)[0] : '';
+  // Ако в селото има регистриран и одобрен магазин, той е първият избор.
+  const own = P.home ? locShops(P.home)[0] : null; if (own) { P.sid = own.id; P.store = own.name; P.shop = ''; }
+  save(); render();
+  toast(own ? 'Цените са от ' + own.name : P.home ? 'Най-близо с магазини: ' + K.towns[code][0] : P.shop ? 'Цените са от ' + P.store + ', ' + shopName(P.store, P.shop) : 'Готово'); };
 // Обектът на веригата в града. Ако човек не е избрал конкретен, взимаме този с най-много цени, за да са цените винаги реални от магазин.
 const bestShop = (store, town) => { const K = window.KZPS; if (!K || !town) return null; const l = (K.chains[store] || []).filter(s => s[1] === town); return l.sort((a, b) => Object.keys(b[2]).length - Object.keys(a[2]).length)[0] || null; };
 const shopRec = (P = S.profile) => { const K = window.KZPS; if (!K || !P || P.sid) return null; const l = K.chains[P.store]; if (!l) return null; return (P.shop && l.find(s => s[0] === P.shop && (!P.town || s[1] === P.town))) || bestShop(P.store, P.town); };
@@ -1010,7 +1042,9 @@ const fnv = t => { let h = 0x811c9dc5; for (const c of String(t)) { h ^= c.codeP
 // Ключ на магазина, за който се пращат сигналите: регистриран магазин или обект/верига от данните на КЗП.
 const curKey = (P = S.profile) => { if (!P) return ''; if (P.sid) return 's:' + P.sid; if (!STORE_PRICES[P.store] && !(window.KZPS && window.KZPS.chains[P.store])) return ''; const sh = shopRec(P); return 'k:' + P.store + ':' + (sh ? fnv(P.store + '|' + sh[0]) : 'all'); };
 const isShop = () => !!(NET.my || (USER && USER.user_metadata && USER.user_metadata.kind === 'shop'));
-const locShops = tw => { const K = window.KZPS; if (!K || !K.towns[tw]) return []; const k = townKey(K.towns[tw][0]); return NET.shops.filter(x => x.status === 'ok' && townKey(x.town) === k); };
+// Регистрирани магазини в дадени населени места. Градът на магазина е записан с етикета от списъка (напр. „с. Гостун, общ. Банско, обл. Благоевград“).
+const plKeys = c => { const K = window.KZPS, ks = new Set(); const l = plLabel(c); if (l) ks.add(townKey(l)); if (K && K.towns[c]) { ks.add(townKey(townLabel(c))); ks.add(townKey(K.towns[c][0])); } return ks; };
+const locShops = (...codes) => { const ks = new Set(); codes.filter(Boolean).forEach(c => plKeys(c).forEach(k => ks.add(k))); return NET.shops.filter(x => x.status === 'ok' && ks.has(townKey(x.town))); };
 const sbq = x => Promise.resolve(x).catch(e => ({ error: e }));
 async function netLoad() {
   if (!SB || !USER) return;
@@ -1151,7 +1185,7 @@ const WIZ = [
   { t: 'Вашите кухненски уреди', s: 'Отбележете уредите, с които разполагате.' },
   { t: 'Налични продукти у дома', s: 'Какво вече имате в кухнята? (незадължително)' },
   { t: 'Максимално време за готвене', s: 'Колко време имате за приготвяне на основните ястия?' },
-  { t: 'Град и супермаркет', s: 'Изберете вашия град и предпочитан супермаркет за актуални цени.' }
+  { t: 'Град и супермаркет', s: 'Изберете вашия град или село и предпочитан супермаркет за актуални цени.' }
 ];
 const stp = (val, a1, a2, attrs, cls = '', lbl = '') => `<span class="stp${cls}"><button type="button" data-act="${a1}" ${attrs} aria-label="Намали ${lbl}">−</button><span>${val}</span><button type="button" data-act="${a2}" ${attrs} aria-label="Увеличи ${lbl}">+</button></span>`;
 function stepper(label, val, k, min, max) {
@@ -1278,13 +1312,16 @@ function shopPicker(P, wiz) {
   const tw = K.towns[P.town] ? P.town : '';
   const here = tw ? Object.keys(K.chains).map(c => [c, K.chains[c].filter(s => s[1] === tw).length]).filter(x => x[1] > 0) : [];
   const shops = tw ? (K.chains[P.store] || []).filter(s => s[1] === tw) : [];
-  const sh = shopRec(P), loc = tw ? locShops(tw) : [], ls = P.sid ? NET.shops.find(x => x.id === P.sid) : null;
-  return `<label class="lbl" for="town">Град</label><div class="ifield r">${svg('down')}<input id="town" class="inp" autocomplete="off" placeholder="Напиши града си, например Пловдив или Plovdiv" value="${tw ? esc(townLabel(tw)) : ''}"></div><div id="townsug" class="tsugs"></div>${tw ? `<div class="lbl">Супермаркет</div><div class="stores">${here.map(([c, n]) => storeTile(c, !P.sid && P.store === c, wiz ? '' : n === 1 ? '1 обект' : n + ' обекта')).join('')}${loc.map(x => `<button class="stile loc${P.sid === x.id ? ' on' : ''}" data-act="rshop" data-v="${x.id}" data-n="${esc(x.name)}" aria-pressed="${P.sid === x.id}">${esc(x.name)}<small>местен магазин</small>${P.sid === x.id ? `<i class="appck">${svg('check')}</i>` : ''}</button>`).join('')}</div>` : ''}${P.sid ? `<p class="note">${ls ? esc(ls.town) + (ls.address ? ', ' + esc(ls.address) : '') + '. Цените са въведени от самия магазин. Където липсват, се смята средната цена от КЗП.' : NET.ok ? 'Този магазин вече не е наличен. Избери друг.' : ''}</p>` : shops.length ? `<label class="lbl" for="shop">Обект на ${esc(STORE_LBL[P.store] || P.store)}</label><div class="ifield r">${svg('down')}<select id="shop" class="inp" style="appearance:none">${shops.map(s => `<option value="${esc(s[0])}"${sh && s[0] === sh[0] ? ' selected' : ''}>${esc(shopName(P.store, s[0]))}</option>`).join('')}</select></div><p class="note">Адресите са както веригата ги е подала към КЗП. Някои може да са със старо име на улицата.</p>` : tw ? `<p class="note">${esc(P.store)} няма обект в данните за този град. Избери верига отгоре.</p>` : ''}`;
+  const sh = shopRec(P), loc = tw ? locShops(P.home, tw) : [], ls = P.sid ? NET.shops.find(x => x.id === P.sid) : null;
+  needPlaces();
+  const near = P.home && PL ? nearTowns(P.home) : [];
+  const nearBox = P.home ? `<div class="nearb"><p>${locShops(P.home).length ? `В ${esc(plShort(P.homeName))} има магазин, регистриран в сайта: ${locShops(P.home).map(x => esc(x.name)).join(', ')}. Него ще видите отдолу при супермаркетите. Ако искате, изберете и град наблизо с вериги:` : `В ${esc(plShort(P.homeName))} няма магазини в данните на КЗП. Показваме най-близките места с магазини. Когато магазин от ${esc(plShort(P.homeName))} се регистрира в сайта, ще го видите тук.`}</p>${near.map(([c, d]) => `<button type="button" class="near${c === tw ? ' on' : ''}" data-act="near" data-v="${c}" aria-pressed="${c === tw}"><b>${esc(K.towns[c][0])}</b><small>~${Math.max(1, Math.round(d))} км · ${storesIn(c).slice(0, 4).map(x => esc(STORE_LBL[x[0]] || x[0])).join(', ')}</small>${c === tw ? `<i class="appck">${svg('check')}</i>` : ''}</button>`).join('')}</div>` : '';
+  return `<label class="lbl" for="town">Град или село</label><div class="ifield r">${svg('down')}<input id="town" class="inp" autocomplete="off" placeholder="Напиши града или селото, например Пловдив или Plovdiv" value="${P.home ? esc(P.homeName || '') : tw ? esc(plLabel(tw)) : ''}"></div><div id="townsug" class="tsugs"></div>${nearBox}${tw ? `<div class="lbl">Супермаркет${P.home ? ' в ' + esc(K.towns[tw][0]) : ''}</div><div class="stores">${here.map(([c, n]) => storeTile(c, !P.sid && P.store === c, wiz ? '' : n === 1 ? '1 обект' : n + ' обекта')).join('')}${loc.map(x => `<button class="stile loc${P.sid === x.id ? ' on' : ''}" data-act="rshop" data-v="${x.id}" data-n="${esc(x.name)}" aria-pressed="${P.sid === x.id}">${esc(x.name)}<small>местен магазин</small>${P.sid === x.id ? `<i class="appck">${svg('check')}</i>` : ''}</button>`).join('')}</div>` : ''}${P.sid ? `<p class="note">${ls ? esc(ls.town) + (ls.address ? ', ' + esc(ls.address) : '') + '. Цените са въведени от самия магазин. Където липсват, се смята средната цена от КЗП.' : NET.ok ? 'Този магазин вече не е наличен. Избери друг.' : ''}</p>` : shops.length ? `<label class="lbl" for="shop">Обект на ${esc(STORE_LBL[P.store] || P.store)}</label><div class="ifield r">${svg('down')}<select id="shop" class="inp" style="appearance:none">${shops.map(s => `<option value="${esc(s[0])}"${sh && s[0] === sh[0] ? ' selected' : ''}>${esc(shopName(P.store, s[0]))}</option>`).join('')}</select></div><p class="note">Адресите са както веригата ги е подала към КЗП. Някои може да са със старо име на улицата.</p>` : tw ? `<p class="note">${esc(P.store)} няма обект в данните за този град. Избери верига отгоре.</p>` : ''}`;
 }
 
 // ---------- настройки ----------
 function setView() {
-  const P = S.profile, K = window.KZPS, town = K && K.towns[P.town] ? K.towns[P.town][0] : '', sh = shopRec(), o = UI.sopen;
+  const P = S.profile, K = window.KZPS, town = (P.home ? plShort(P.homeName) + ' → ' : '') + (K && K.towns[P.town] ? K.towns[P.town][0] : ''), sh = shopRec(), o = UI.sopen;
   const row = (k, ic, label, panel, cls = '') => `<button class="mi${cls}" data-act="srow" data-v="${k}" aria-expanded="${o === k}">${svg(ic)}<span>${label}</span>${chev()}</button>${o === k ? `<div class="mpanel">${panel}</div>` : ''}`;
   const favs = Object.keys(S.fav).filter(id => REC[id]).map(id => REC[id].title);
   const mail = USER ? USER.email : '';
@@ -1310,11 +1347,11 @@ const admPanel = () => {
 
 // ---------- профил на магазин ----------
 const srow = (k, ic, label, panel, cls = '') => `<button class="mi${cls}" data-act="srow" data-v="${k}" aria-expanded="${UI.sopen === k}">${svg(ic)}<span>${label}</span>${chev()}</button>${UI.sopen === k ? `<div class="mpanel">${panel}</div>` : ''}`;
-const shopForm = x => { const K = window.KZPS, tl = K ? [...new Set(Object.values(K.towns).map(t => t[0]))].sort((a, b) => a.localeCompare(b, 'bg')) : [];
+const shopForm = x => { needPlaces(); const tl = PL ? Object.keys(PL).sort((a, b) => (PL[a][5] === 'с') - (PL[b][5] === 'с') || PL[a][0].localeCompare(PL[b][0], 'bg')).map(plLabel) : [];
   return `<label class="lbl" for="sname">Име на магазина</label><input id="sname" class="inp" maxlength="40" value="${esc(x.name || '')}" placeholder="Например Магазин Роси">
   <label class="lbl" for="stown">Град или село</label><input id="stown" class="inp" maxlength="40" list="townlist" autocomplete="off" value="${esc(x.town || '')}" placeholder="Например Варна"><datalist id="townlist">${tl.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
   <label class="lbl" for="saddr">Адрес</label><input id="saddr" class="inp" maxlength="80" value="${esc(x.address || '')}" placeholder="Например ул. Цар Симеон 12">
-  <p class="note">Клиентите виждат магазина, когато изберат същото населено място. Засега могат да избират от населените места, в които има обекти на веригите от данните на КЗП.</p>`; };
+  <p class="note">Започни да пишеш и избери населеното място от списъка. Клиентите от него виждат магазина ти първи.</p>`; };
 function shopSetupView() {
   return `<h1 class="ptitle">Регистрация на магазин</h1><p class="note">Попълни данните на магазина. След като го одобрим, клиентите от твоя град ще могат да го изберат и менюто им ще се смята по твоите цени.</p>
   ${shopForm({})}<div class="acts"><button class="btn" data-act="shopsave">Изпрати за одобрение</button></div><div class="acts"><button class="btn ghost sm" data-act="logout">${svg('logout')}Изход</button></div>`;
@@ -1468,7 +1505,8 @@ document.addEventListener('click', e => {
     case 'chk': S.checked[v] ? delete S.checked[v] : (S.checked[v] = 1); if (UI.rep === v) UI.rep = null; save(); break;
     case 'rep': UI.rep = v || null; render(); if (v) { const n = $('#repv'); if (n) { n.focus(); n.select(); } } return;
     case 'shopsave': { const name = ($('#sname') || {}).value || '', town = ($('#stown') || {}).value || '', address = ($('#saddr') || {}).value || '';
-      if (name.trim().length < 2 || town.trim().length < 2) { toast('Попълни името и града'); return; }
+      if (name.trim().length < 2 || town.trim().length < 2) { toast('Попълни името и населеното място'); return; }
+      if (PL && !Object.keys(PL).some(c => townKey(plLabel(c)) === townKey(town))) { toast('Избери населеното място от списъка'); return; }
       const row = { name: name.trim().slice(0, 40), town: town.trim().slice(0, 40), address: address.trim().slice(0, 80) };
       (async () => { const r = await sbq(NET.my ? SB.from('shops').update(row).eq('id', NET.my.id) : SB.from('shops').insert(row)); if (!r || r.error) { toast('Не успях да запазя: ' + (r && r.error && r.error.message || '')); return; } await netLoad(); toast(NET.my && NET.my.status === 'pending' ? 'Изпратено за одобрение' : 'Запазено'); })(); return; }
     case 'sacc': setShopPrice(v, +b.dataset.p); return;
@@ -1476,6 +1514,7 @@ document.addEventListener('click', e => {
     case 'adm': (async () => { const r = await sbq(SB.rpc('admin_set_shop', { p_id: v, p_status: b.dataset.s })); if (!r || r.error) { toast('Не успях: ' + (r && r.error && r.error.message || '')); return; } await netLoad(); toast(b.dataset.s === 'ok' ? 'Магазинът е одобрен' : 'Готово'); })(); return;
     case 'copy': copyList(); return;
     case 'town': setTown(v); return;
+    case 'near': setTown(v, true); return;
     case 'rshop': { const T = (UI.wizard || !S.profile) ? d : P; T.sid = v; T.store = b.dataset.n; T.shop = ''; S.plan && save(); break; }
     case 'store': { const T = (UI.wizard || !S.profile) ? d : P; delete T.sid; T.store = v; const sl = (window.KZPS && window.KZPS.chains[v] || []).filter(s => s[1] === T.town); T.shop = sl.length ? bestShop(v, T.town)[0] : ''; S.plan && save(); break; }
     case 'addstore': { const n = ($('#newstore').value || '').trim().slice(0, 24); const all = STORES.concat(S.customStores || []); if (!n) { toast('Въведи име на магазина'); return; } if (all.some(s => s.toLowerCase() === n.toLowerCase())) { toast('Този магазин вече го има'); return; } (S.customStores = S.customStores || []).push(n); P.store = n; save(); break; }
@@ -1494,7 +1533,7 @@ document.addEventListener('submit', e => { const f = e.target; if (!f.classList 
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aemail') UI.authEmail = t.value;
-  if (t.id === 'town') { const box = $('#townsug'); if (box) { const m = t.value.trim() ? townMatches(t.value) : []; box.innerHTML = m.map(c => `<button type="button" class="tsug" data-act="town" data-v="${esc(c)}">${esc(townLabel(c))}</button>`).join(''); } }
+  if (t.id === 'town') { const box = $('#townsug'); if (box) { const m = t.value.trim() ? townMatches(t.value) : []; box.innerHTML = m.map(c => `<button type="button" class="tsug" data-act="town" data-v="${esc(c)}">${esc(plLabel(c))}${window.KZPS.towns[c] ? '' : ' <small class="muted">· без магазини в данните, ще покажем най-близките</small>'}</button>`).join(''); } }
   if (t.id === 'budget') { UI.draft.budget = parseFloat(String(t.value).replace(/[^0-9,.]/g, '').replace(',', '.')) || 0; }
   if (t.id === 'maxmin') { const v = +t.value; UI.draft.maxMin = v >= 60 ? 90 : v; $('#maxv').textContent = 'До ' + minLbl(UI.draft.maxMin) + ' минути'; t.style.setProperty('--p', ((v - 15) / 45 * 100) + '%'); }
   if (t.id === 'flt') { UI.filter = t.value; const pos = t.selectionStart; render(); const n = $('#flt'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
@@ -1506,7 +1545,7 @@ document.addEventListener('change', e => {
   if (t.id === 'snk') UI.draft.snacks = t.checked;
   if (t.id === 'wrld') UI.draft.world = t.checked;
   if (t.id === 'cmn') UI.draft.common = t.checked;
-  if (t.id === 'town') { const q = t.value.trim(); if (!q) return; const m = townMatches(q); const K = window.KZPS; if (!K) return; const exact = m.filter(c => townKey(K.towns[c][0]) === townKey(q.split(',')[0]) || townKey(townLabel(c)) === townKey(q)); const pick = exact.length === 1 ? exact[0] : m.length === 1 ? m[0] : ''; if (pick) { setTown(pick); return; } toast(m.length ? 'Избери града от списъка под полето' : 'Няма данни за магазини в този град'); return; }
+  if (t.id === 'town') { const q = t.value.trim(); if (!q) return; const m = townMatches(q); const K = window.KZPS; if (!K) return; const exact = m.filter(c => townKey(plLabel(c)) === townKey(q)); const pick = exact.length === 1 ? exact[0] : m.length === 1 ? m[0] : ''; if (pick) { setTown(pick); return; } toast(m.length ? 'Избери населеното място от списъка под полето' : 'Не намерих такова населено място'); return; }
   if (t.id === 'shop') { ((UI.wizard || !S.profile) ? UI.draft : S.profile).shop = t.value; save(); render(); toast(t.value ? 'Цените са от избрания обект' : 'Средни цени за веригата'); return; }
   if (t.dataset && t.dataset.sprice) {
     const raw = String(t.value).trim(), v = parseFloat(raw.replace(',', '.'));
