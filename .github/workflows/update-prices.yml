@@ -18,6 +18,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Дръж базата в Supabase будна (безплатният план заспива след 7 дни без заявки)
+        continue-on-error: true
+        run: |
+          url=$(grep -o "supabaseUrl: '[^']*'" config.js | cut -d"'" -f2)
+          key=$(grep -o "supabaseAnonKey: '[^']*'" config.js | cut -d"'" -f2)
+          if [ -n "$url" ] && [ -n "$key" ]; then
+            curl -sS -o /dev/null -w "Supabase: HTTP %{http_code}\n" -H "apikey: $key" "$url/rest/v1/profiles?select=user_id&limit=1"
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
