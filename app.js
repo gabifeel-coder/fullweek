@@ -7,7 +7,7 @@ const PRICE_DATE = '2026-12-14';
 const PRICE_NOTE = { ml:'КЗП, Монтана, 14.12.2026', ya:'КЗП, Монтана, 14.12.2026 (2,29–2,80, взета горната)', hl:'КЗП, Монтана, 14.12.2026', bra:'КЗП, Монтана, 14.12.2026', ol:'КЗП, Монтана, 14.12.2026', zh:'КЗП, Монтана, 14.12.2026', ls:'КЗП, Монтана, 14.12.2026', sg:'КЗП, Монтана, 14.12.2026', kd:'КЗП, Монтана, 14.12.2026', sr:'КЗП, Монтана, 14.12.2026', km:'КЗП, Монтана, 14.12.2026', lk:'КЗП, Монтана, 14.12.2026', mr:'КЗП, Монтана, 14.12.2026', kr:'КЗП, Монтана, 14.12.2026', dm:'КЗП, Монтана, 14.12.2026', ri:'КЗП, Монтана, 14.12.2026 (промоция)', ps:'справка 08.12.2026', kt:'справка 08.12.2026', ma:'справка 08.12.2026', kz:'справка 08.12.2026', ko:'справка 08.12.2026' };
 const CATS = [
   ['m', 'Месо и риба'], ['d', 'Млечни и яйца'], ['v', 'Плодове и зеленчуци'],
-  ['h', 'Хляб, тесто и паста'], ['g', 'Бакалия'], ['c', 'Консерви и замразено'], ['s', 'Основни и подправки']
+  ['h', 'Хляб, тесто и паста'], ['g', 'Бакалия'], ['c', 'Консерви и замразено'], ['s', 'Основни и подправки'], ['x', 'Напитки и сладко']
 ];
 // [id, име, мерна единица, размер опаковка, цена опаковка (€), kcal, белтъци, въглехидр., мазнини (на 100 г/мл, а за "бр" - на 1 бр), флагове, категория, в килера по подразбиране]
 const ING_RAW = [
@@ -88,7 +88,20 @@ const ING_RAW = [
   ['ez','Маслини','г',170,1.80,115,0.8,6,11,'','c'],
   ['lz','Листа за лазаня','г',250,1.50,355,12,72,1.5,'gluten','h'],
   ['kz','Кисело зеле','г',1000,1.60,20,1,4,0.1,'','v'],
-  ['pz','Праз','г',1000,2.20,31,2,7,0.3,'','v']
+  ['pz','Праз','г',1000,2.20,31,2,7,0.3,'','v'],
+  // Напитки и сладко: не влизат в рецептите, човек ги добавя в списъка по желание
+  ['xvd','Минерална вода','мл',1500,0.55,0,0,0,0,'','x'],
+  ['xsk','Плодов сок','мл',1000,1.60,45,0.5,11,0,'','x'],
+  ['xgz','Газирана напитка','мл',2000,1.80,42,0,10.6,0,'','x'],
+  ['xkf','Мляно кафе','г',250,3.50,2,0.1,0,0,'','x'],
+  ['xch','Чай (кутия)','г',30,1.40,0,0,0,0,'','x'],
+  ['xsh','Шоколад','г',100,1.60,535,7,57,30,'lactose soy nuts','x'],
+  ['xbi','Бисквити','г',200,1.10,450,7,72,15,'gluten lactose','x'],
+  ['xkr','Кроасан','г',70,0.60,400,6,48,20,'gluten lactose egg','x'],
+  ['xcp','Чипс','г',150,2.00,536,6,53,34,'','x'],
+  ['xso','Солети','г',80,0.60,380,10,75,4,'gluten','x'],
+  ['xfs','Солени фъстъци','г',150,1.30,600,25,15,50,'peanuts','x'],
+  ['xsl','Сладолед','мл',1000,3.20,200,3.5,24,11,'lactose','x']
 ].concat((window.FW_EXTRA && window.FW_EXTRA.ing) || []);
 const ING = {};
 ING_RAW.forEach(a => { ING[a[0]] = { id:a[0], name:a[1], unit:a[2], pack:a[3], price:a[4], kcal:a[5], p:a[6], c:a[7], f:a[8], flags:a[9]?a[9].split(' '):[], cat:a[10], pantry:!!a[11] }; });
@@ -332,6 +345,8 @@ function buildList(items, ctx){
   }
   return { lines, total: r2(total) };
 }
+// Напитки и сладко, добавени ръчно: отделно от менюто, не се броят в бюджета на менюто
+const xtraLines = ctx => Object.entries(S.xtra || {}).filter(([id, n]) => ING[id] && n > 0).map(([id, n]) => ({ id, packs: n, cost: n * ctx.price(id) }));
 const listCost = (items, ctx) => {
   const need = {}; let t = 0;
   for (const it of items) for (const [id,q] of scaled(REC[it.rid], it.p)) if (!ctx.pantry.has(id)) need[id] = (need[id]||0) + q;
@@ -594,7 +609,7 @@ const CFG = window.FW_CONFIG || {};
 const SB = (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 let USER = null, AUTH_READY = false, SYNC = 'local', syncTimer = null, syncBusy = false, syncAgain = false;
 const NAME = '';
-const freshS = () => ({ customStores: [], profile: null, plan: null, prevIds: [], fav: {}, rating: {}, price: {}, checked: {}, seed: (Date.now() % 100000) + 1 });
+const freshS = () => ({ customStores: [], profile: null, plan: null, prevIds: [], fav: {}, rating: {}, price: {}, checked: {}, xtra: {}, seed: (Date.now() % 100000) + 1 });
 const cacheKey = () => KEY + ':' + (USER ? USER.id + (FAM.mine ? ':f' : '') : 'anon');
 // ===== Общо семейство: главният прави менюто, останалите го виждат и предлагат промени =====
 const famFresh = () => ({ ok: false, mine: null, list: [], code: '', busy: false, inbox: [], reqs: [] });
@@ -964,7 +979,7 @@ const IC = {
 };
 const svg = (n, fill) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
 const SLOT_IC = { b: 'cup', l: 'bowl', d: 'plate', s: 'apple' };
-const CAT_IC = { m: 'flame', d: 'cup', v: 'apple', h: 'basket', g: 'bowl', c: 'store', s: 'coin' };
+const CAT_IC = { m: 'flame', d: 'cup', v: 'apple', h: 'basket', g: 'bowl', c: 'store', s: 'coin', x: 'cup' };
 const PROD_IMG = new Set('kt,lk,dm,kr,mr,cu,ch,mg,ja,bn,lm,zl,tk,pt,gb,sr,kk,ky,ml,ma,ya,pf,pb,km,ps,tn,hl,pi,ri,bo,ls,bra,mk,ol,sl,pd,bg,bk,br2,ck,cm,cn,co,cr,ez,fd,fm,gi,gr,hk,iz,kb,kc,kd,kf,ko,kv,kz,lt,lz,my,mz,nd,ov,ox,pa,pk,pr,pz,sg,sh,sk,sm,sp,sw,sy,tf,th,ts,tt,wl,zf,zh'.split(','));
 const REC_IMG = new Set('a1,a2,a3,a6,a7,b1,b10,b11,b2,b3,b4,b5,b6,b7,b8,b9,g1,g2,g3,i1,i2,i3,i4,i5,i6,m1,m10,m11,m12,m13,m14,m15,m16,m17,m18,m19,m2,m20,m21,m3,n1,n2,n3,q1,q10,q11,q12,q13,q14,q15,q16,q17,q18,q19,q2,q20,q21,q22,q23,q24,q25,q26,q27,q28,q29,q3,q30,q31,q32,q33,q34,q35,q36,q4,q5,q6,q7,q8,q9,r1,r10,r11,r12,r13,r14,r15,r16,r17,r18,r19,r2,r20,r21,r22,r23,r24,r25,r26,r27,r28,r29,r3,r30,r31,r32,r33,r34,r35,r36,r37,r38,r39,r4,r40,r41,r5,r6,r7,r8,r9,s1,s2,s3,s4,s5,s6,s7,s8,w1,w10,w12,w14,w15,w18,w19,w3,w4,w6,w7,w8,x1,x2,x3,z1,z10,z11,z12,z13,z14,z15,z16,z17,z18,z19,z2,z20,z21,z22,z23,z24,z25,z26,z27,z28,z29,z3,z32,z33,z34,z35,z36,z37,z38,z39,z4,z40,z5,z6,z7,z8,z9'.split(','));
 const ingName = id => ING[id].name.replace(/ \(.*\)/, '');
@@ -1362,6 +1377,13 @@ function listView() {
     }
     h += '</div></section>';
   }
+  const XL = xtraLines(ctx);
+  if (XL.length) { const xs = XL.reduce((t, l) => t + l.cost, 0), open = UI.shut.Lx != null ? !UI.shut.Lx : true;
+    h += `<section class="cat${open ? ' open' : ''}"><button class="cath" data-act="cat" data-v="Lx" data-o="${open ? 1 : 0}" aria-expanded="${open}"><span>Напитки и сладко (извън менюто)</span><span class="sumc">– ${eur(xs)}</span>${chev('down')}</button><div class="cbody">`;
+    for (const l of XL) { const ck = !!S.checked[l.id];
+      h += `<div class="xrow"><button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt">${esc(ingName(l.id))} – ${l.packs} × ${packLabel(l.id)}${priceTag(l.id, em)}</span><span class="pr">${eur(l.cost)}</span></button>${xtraCtl(l.id)}</div>`; }
+    h += `</div></section><p class="fine">Менюто: ${eur(L.total)} + напитки и сладко: ${eur(xs)} = <b>${eur(L.total + xs)}</b> общо за магазина.${L.total + xs > bud + 0.005 ? ' С тях си над бюджета с ' + eur(L.total + xs - bud) + '.' : ''}</p>`; }
+  h += `<p class="fine">Искаш вода, сок, чипс или шоколад? <button class="lnk" data-act="xgo" style="padding:0">Добави от „Напитки и сладко“</button></p>`;
   const home = S.profile.pantry.filter(id => ING[id]).map(ingName);
   h += `</div>${promoSlot('list', 1)}${rk ? '<p class="fine">Купи ли нещо на друга цена? Отметни го като купено и натисни „Цената е различна?“.</p>' : ''}<p class="fine">Количествата са закръглени към реални опаковки. Вече имаш вкъщи (не са в списъка): ${home.length ? esc(home.join(', ')) : 'нищо'}.</p><div class="foot narrow"><button class="btn ghost" data-act="copy">${svg('clip')}Копирай списъка</button><button class="btn ghost" data-act="tab" data-v="items">${svg('bag')}Виж всички цени</button></div>`;
   return h;
@@ -1378,7 +1400,7 @@ const repUI = (id, k, em) => {
 
 // ---------- продукти ----------
 const LCATS = [['v', 'Плодове и зеленчуци'], ['d', 'Млечни продукти'], ['m', 'Месо и риба'], ['h', 'Хляб и тестени'], ['g', 'Сухи продукти'], ['c', 'Консерви и замразени'], ['s', 'Подправки и основни']];
-const ICAT = [['', 'Всички'], ['s', 'Основни'], ['d', 'Млечни'], ['m', 'Месо и риба'], ['v', 'Плодове и зеленчуци'], ['h', 'Хляб и тестени'], ['g', 'Бакалия'], ['c', 'Консерви']];
+const ICAT = [['', 'Всички'], ['s', 'Основни'], ['d', 'Млечни'], ['m', 'Месо и риба'], ['v', 'Плодове и зеленчуци'], ['h', 'Хляб и тестени'], ['g', 'Бакалия'], ['c', 'Консерви'], ['x', 'Напитки и сладко']];
 // Автоматично избраната изгодна марка (без избора на човека).
 // Цената на рафта. Ако е за килограм (сирене от пита, кашкавал на тегло), го казваме: плащаш само колкото ти трябва.
 const perKg = (id, up, shelf) => ING[id].unit !== 'бр' && ING[id].pack !== 1000 && shelf > 0 && Math.abs(shelf * ING[id].pack / 1000 - up) < 0.015;
@@ -1398,6 +1420,7 @@ function brandSheet() {
   ${!b ? '<p class="note">Зареждам марките…</p>' : `<div class="blist">${opt(!cur || gone, -1, 'Автоматично: изгодна марка', au ? esc(au.n) : '', au ? eur(au.p) : '')}${l.map((x, i) => opt(cur === x[1], i, x[1], x[2] !== x[0] ? shelfLbl(id, x[0], x[2]) : '', eur(x[0]))).join('')}</div>`}
   </div></div>`;
 }
+const xtraCtl = id => { const n = (S.xtra || {})[id] || 0; return n ? stp(n, 'xdec', 'xinc', `data-v="${id}"`, ' xs', ingName(id).toLowerCase()) : `<button class="btn sm ghost xadd" data-act="xinc" data-v="${id}" aria-label="Добави ${esc(ingName(id))} в списъка">+ В списъка</button>`; };
 function itemsView() {
   const P = S.profile, pm = priceMap(), em = effMap(), f = UI.filter.trim().toLowerCase(), sh = shopRec(P);
   if (!P.sid) loadBrands(P.store);
@@ -1417,7 +1440,7 @@ function itemsView() {
       const src = e && e.k === 5 ? '<span class="apx shp">твоята марка: ' + esc(e.n) + ' · ' + shelfLbl(id, e.p, e.shelf) + '</span>' : e && e.k === 3 ? '<span class="bad">цена от ' + e.cn + ' клиенти' + (e.cd ? ' · последно ' + dmy(e.cd) : '') + '</span>' : e && e.k === 4 ? 'цена, въведена от магазина, ' + dmy(e.d) : approx(id, em) ? '<span class="apx">приблизителна цена · няма я в „Колко струва“</span>' : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + shelfLbl(id, e.p, e.shelf) : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
       h += `<article class="pcard">${PROD_IMG.has(id) ? `<span class="pimg im"><img src="img/prod/${id}.webp" alt="${esc(ingName(id))}" width="86" height="86" loading="lazy" decoding="async"></span>` : `<span class="pimg" aria-hidden="true">${svg(CAT_IC[c])}</span>`}
       <div class="pn"><b>${esc(ingName(id))}</b><small>${packLabel(id)}${inL.has(id) ? ' · <span class="inl">в списъка тази седмица</span>' : ''}</small><small class="m">${src}</small>${bl(id).length > 1 ? `<button class="lnk bbtn" data-act="bopen" data-v="${id}">${e && e.k === 5 ? 'Смени марката' : 'Избери марка'} (${bl(id).length})</button>` : ''}</div>
-      <div class="pside"><span class="pbtn" style="cursor:default">${eur(p)}</span><button class="home${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}" aria-label="Имам ${esc(ingName(id))} вкъщи" title="${has ? 'Имам го вкъщи' : 'Нямам го вкъщи'}">${svg('home')}</button></div></article>`;
+      <div class="pside"><span class="pbtn" style="cursor:default">${eur(p)}</span>${c === 'x' ? xtraCtl(id) : `<button class="home${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}" aria-label="Имам ${esc(ingName(id))} вкъщи" title="${has ? 'Имам го вкъщи' : 'Нямам го вкъщи'}">${svg('home')}</button>`}</div></article>`;
     }
   }
   if (!shown) h += `<div class="empty">${svg('search')}<b>Няма такъв продукт</b><p>${f ? 'Няма продукт, който съдържа „' + esc(UI.filter.trim()) + '“. Опитай с друга дума.' : 'В тази категория няма продукти.'}</p></div>`;
@@ -1835,6 +1858,9 @@ document.addEventListener('click', e => {
     case 'sok': if (NET.mine[v]) setShopPrice(v, NET.mine[v].p); return;
     case 'adm': (async () => { const r = await sbq(SB.rpc('admin_set_shop', { p_id: v, p_status: b.dataset.s })); if (!r || r.error) { toast('Не успях. Опитай пак.'); return; } await netLoad(); toast(b.dataset.s === 'ok' ? 'Магазинът е одобрен' : 'Готово'); })(); return;
     case 'copy': copyList(); return;
+    case 'xinc': case 'xdec': { S.xtra = S.xtra || {}; const n = Math.max(0, Math.min(20, (S.xtra[v] || 0) + (a === 'xinc' ? 1 : -1))); if (n) S.xtra[v] = n; else delete S.xtra[v];
+      if (a === 'xinc' && n === 1) toast(`${ingName(v)} е в списъка за пазаруване, отделно от менюто.`); save(); break; }
+    case 'xgo': UI.tab = 'items'; UI.icat = 'x'; UI.filter = ''; window.scrollTo(0, 0); break;
     case 'town': setTown(v); return;
     case 'near': setTown(v, true); return;
     case 'rshop': { if (b.dataset.pview) promoHit(b.dataset.pview, true); const T = (UI.wizard || !S.profile) ? d : P; T.sid = v; T.store = b.dataset.n; T.shop = ''; S.plan && save(); break; }
@@ -1857,7 +1883,7 @@ document.addEventListener('click', e => {
   render();
   if (!['wnext', 'wback', 'gen', 'tab', 'favs', 'newyes', 'editp'].includes(a)) { window.scrollTo(0, y); const n = document.querySelector('.sheet-in'); if (n) n.scrollTop = sy; }
 });
-const OWNER_ONLY = new Set(['pshop', 'relax', 'cz', 'czm', 'czd', 'fit', 'acc', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
+const OWNER_ONLY = new Set(['xinc', 'xdec', 'pshop', 'relax', 'cz', 'czm', 'czd', 'fit', 'acc', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
 document.addEventListener('submit', e => { const f = e.target; if (!f.classList || !f.classList.contains('rform')) return; e.preventDefault(); sendRep(f.dataset.rep); });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1893,7 +1919,7 @@ document.addEventListener('change', e => {
 });
 function copyList() {
   const L = buildList(S.plan.items, ctxNow()), em = effMap(), sh = shopRec();
-  const txt = 'Списък за пазаруване (' + (sh ? sh[0] : S.profile.store) + ')\n' + L.lines.filter(l => !S.checked[l.id]).map(l => '- ' + ING[l.id].name + ': ' + l.packs + ' × ' + packLabel(l.id) + (em[l.id] && em[l.id].k === 2 ? ' (' + em[l.id].n + ', ' + eur(em[l.id].shelf) + ')' : '')).join('\n') + '\nОбщо ≈ ' + eur(L.total);
+  const txt = 'Списък за пазаруване (' + (sh ? sh[0] : S.profile.store) + ')\n' + L.lines.filter(l => !S.checked[l.id]).map(l => '- ' + ING[l.id].name + ': ' + l.packs + ' × ' + packLabel(l.id) + (em[l.id] && em[l.id].k === 2 ? ' (' + em[l.id].n + ', ' + eur(em[l.id].shelf) + ')' : '')).join('\n') + (xtraLines(ctxNow()).length ? '\nНапитки и сладко:\n' + xtraLines(ctxNow()).filter(l => !S.checked[l.id]).map(l => '- ' + ING[l.id].name + ': ' + l.packs + ' × ' + packLabel(l.id)).join('\n') : '') + '\nОбщо ≈ ' + eur(L.total + xtraLines(ctxNow()).reduce((t, l) => t + l.cost, 0));
   const fb = () => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); toast(ok ? 'Списъкът е копиран' : 'Не успях да копирам'); };
   try { navigator.clipboard.writeText(txt).then(() => toast('Списъкът е копиран'), fb); } catch (e) { fb(); }
 }
