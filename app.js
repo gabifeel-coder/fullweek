@@ -758,7 +758,7 @@ const baseMap = () => { const P = S.profile, m = {};
   if (P.sid) { for (const id in NET.sp) if (ING[id]) m[id] = { p: NET.sp[id].p, d: NET.sp[id].d, k: 4 }; }
   else { const sp = STORE_PRICES[P.store] || {}; for (const id in sp) m[id] = { p: sp[id][0], d: KZP_DATE, k: 1, n: sp[id][1] }; const sh = shopRec(); if (sh) for (const id in sh[2]) { const v = sh[2][id]; m[id] = { p: v[0], d: window.KZPS.date, k: 2, n: window.KZPS.names[v[1]], shelf: v[2] }; } }
   return m; };
-// Цена, отчетена от поне петима клиенти за 14 дни, важи пред цената от КЗП, но само ако:
+// Цена, отчетена от поне 10 клиенти за 14 дни, важи пред цената от КЗП, но само ако:
 // регистрираният магазин няма своя цена за продукта, разликата е до 50% (иначе е вероятно грешка)
 // и „Колко струва“ не е сменила цената си след сигналите (тогава отново важи нейната).
 const COMM_MAX = 0.5, COMM_MOVED = 0.05;
@@ -832,7 +832,7 @@ async function sendRep(id) {
   UI.repBusy = false;
   if (!r || r.error) { toast(r && r.error && /too many/.test(r.error.message || '') ? 'Днес изпрати твърде много сигнали. Опитай утре.' : 'Не успях да изпратя сигнала.'); render(); return; }
   (S.rep = S.rep || {})[k + '|' + id] = today(); UI.rep = null; save(); NET.key = ''; render();
-  toast(S.profile.sid && NET.sp[id] ? 'Благодарим! Магазинът ще види сигнала.' : 'Благодарим! Щом поне петима отчетат подобна цена, тя се сменя за всички.');
+  toast(S.profile.sid && NET.sp[id] ? 'Благодарим! Магазинът ще види сигнала.' : 'Благодарим! Щом поне 10 души отчетат подобна цена, тя се сменя за всички.');
 }
 const ctxNow = () => mkCtx(S.profile, effMap());
 // Продукт без цена в „Колко струва“ (и без цена от магазина): цената е приблизителна и го пишем ясно.
@@ -1227,7 +1227,7 @@ const repUI = (id, k, em) => {
   const e = em[id], sh = e && e.k === 2 && e.shelf;
   const qq = sh ? `Колко струва „${esc(e.n)}“ на рафта?` : `Колко струва ${esc(ingName(id).toLowerCase())}, ${packLabel(id)}?`;
   const pre = sh ? e.shelf : e ? e.p : ING[id].price;
-  return `<form class="rform" data-rep="${id}"><label for="repv">${qq}</label><div class="row"><input id="repv" class="inp" inputmode="decimal" value="${pre.toFixed(2).replace('.', ',')}" aria-label="Цена в евро"><span>€</span><button class="btn sm"${UI.repBusy ? ' disabled' : ''}>Изпрати</button><button type="button" class="btn ghost sm" data-act="rep" data-v="">Отказ</button></div><p class="note">${S.profile.sid && NET.sp[id] ? 'Сигналът отива при магазина. Само той сменя своите цени и не вижда кой е изпратил сигнала.' : 'Никой не вижда кой е изпратил сигнала. Когато поне петима души за 14 дни отчетат подобна цена, тя се сменя за всички, докато „Колко струва“ не обнови своята.'}</p></form>`;
+  return `<form class="rform" data-rep="${id}"><label for="repv">${qq}</label><div class="row"><input id="repv" class="inp" inputmode="decimal" value="${pre.toFixed(2).replace('.', ',')}" aria-label="Цена в евро"><span>€</span><button class="btn sm"${UI.repBusy ? ' disabled' : ''}>Изпрати</button><button type="button" class="btn ghost sm" data-act="rep" data-v="">Отказ</button></div><p class="note">${S.profile.sid && NET.sp[id] ? 'Сигналът отива при магазина. Само той сменя своите цени и не вижда кой е изпратил сигнала.' : 'Никой не вижда кой е изпратил сигнала. Когато поне 10 души за 14 дни отчетат подобна цена, тя се сменя за всички, докато „Колко струва“ не обнови своята.'}</p></form>`;
 };
 
 // ---------- продукти ----------
@@ -1252,7 +1252,7 @@ function itemsView() {
     }
   }
   if (!shown) h += `<div class="empty">${svg('search')}<b>Няма такъв продукт</b><p>${f ? 'Няма продукт, който съдържа „' + esc(UI.filter.trim()) + '“. Опитай с друга дума.' : 'В тази категория няма продукти.'}</p></div>`;
-  return h + `</div><p class="fine">Цените са от „Колко струва“ (КЗП), редовната цена на рафта без промоции. Видиш ли на рафта друга цена, отбележи го в списъка за пазаруване: щом поне петима за 14 дни отчетат подобна цена, тя се сменя за всички, с надпис „цена от клиенти“. С бутона с къщичката отбелязваш, че продуктът го имаш вкъщи и няма да влиза в списъка.</p>`;
+  return h + `</div><p class="fine">Цените са от „Колко струва“ (КЗП), редовната цена на рафта без промоции. Видиш ли на рафта друга цена, отбележи го в списъка за пазаруване: щом поне 10 души за 14 дни отчетат подобна цена, тя се сменя за всички, с надпис „цена от клиенти“. С бутона с къщичката отбелязваш, че продуктът го имаш вкъщи и няма да влиза в списъка.</p>`;
 }
 
 function shopPicker(P, wiz) {
@@ -1360,12 +1360,12 @@ function shopPricesView() {
   return h + '</div><p class="fine">Цената се запазва, щом излезеш от полето. Изтрий я, ако вече нямаш продукта.</p>';
 }
 function shopRepView() {
-  let h = `<h1 class="ptitle">Сигнали от клиенти</h1><p class="note">Когато клиент купи продукт от теб на друга цена, може да го отбележи. Твоята цена винаги е с предимство: никой друг не може да я смени. Само за продукт, за който нямаш своя цена, важи цената, отчетена от поне петима клиенти за 14 дни (до 10% разлика помежду им).</p>`;
+  let h = `<h1 class="ptitle">Сигнали от клиенти</h1><p class="note">Когато клиент купи продукт от теб на друга цена, може да го отбележи. Твоята цена винаги е с предимство: никой друг не може да я смени. Само за продукт, за който нямаш своя цена, важи цената, отчетена от поне 10 клиенти за 14 дни (до 10% разлика помежду им).</p>`;
   if (!NET.mrep.length) return h + '<div class="hint">Няма нови сигнали.</div>';
   for (const r of NET.mrep.slice().sort((a, b) => b.n - a.n)) {
     const mm = NET.mine[r.ing], cc = NET.mcomm[r.ing];
     h += `<article class="card rcard"><div class="pn"><b>${esc(ingName(r.ing))}</b><small>${packLabel(r.ing)}</small></div>
-    <dl class="dl"><dt>Твоята цена</dt><dd>${mm ? eur(mm.p) : 'няма'}</dd><dt>Отчетена от клиенти</dt><dd>${eur(+r.price)}</dd><dt>Сигнали</dt><dd>${r.n}${mm ? ' · важи твоята цена' : cc ? ' · важи за клиентите, докато нямаш своя' : ' (важи при 5, ако нямаш своя цена)'}</dd><dt>Последен</dt><dd>${dmy(r.last)}</dd></dl>
+    <dl class="dl"><dt>Твоята цена</dt><dd>${mm ? eur(mm.p) : 'няма'}</dd><dt>Отчетена от клиенти</dt><dd>${eur(+r.price)}</dd><dt>Сигнали</dt><dd>${r.n}${mm ? ' · важи твоята цена' : cc ? ' · важи за клиентите, докато нямаш своя' : ' (важи при 10, ако нямаш своя цена)'}</dd><dt>Последен</dt><dd>${dmy(r.last)}</dd></dl>
     <div class="acts"><button class="btn sm" data-act="sacc" data-v="${r.ing}" data-p="${r.price}">Приеми ${eur(+r.price)}</button>${mm ? `<button class="btn ghost sm" data-act="sok" data-v="${r.ing}">Цената ми е вярна</button>` : ''}</div></article>`;
   }
   return h;

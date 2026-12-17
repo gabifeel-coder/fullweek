@@ -157,7 +157,7 @@ returns table (ing text, price numeric, n int, was numeric, last date) language 
   select m.ing, round(m.med::numeric, 2), count(*)::int,
          round((percentile_cont(0.5) within group (order by r.was))::numeric, 2), max(r.created_at)::date
   from m join r on r.ing = m.ing and abs(r.price - m.med) <= m.med * 0.1
-  group by m.ing, m.med having count(*) >= 5;
+  group by m.ing, m.med having count(*) >= 10;
 $$;
 revoke all on function public.community_prices(text) from public, anon;
 grant execute on function public.community_prices(text) to authenticated;
