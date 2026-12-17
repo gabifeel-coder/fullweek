@@ -211,8 +211,15 @@ const REC_RAW = [
  ['m21','Макарони с кайма','ld',30,['котлон'],[['mk',400],['km',400],['lk',100],['ts',150],['ol',20],['pd',5],['sl',5]],['Запържи каймата с лука 10 минути.','Добави доматеното пюре и подправките и вари 10 минути.','Свари макароните и ги смеси със соса.']]
 ].concat((window.FW_EXTRA && window.FW_EXTRA.rec) || []);
 const REC = {};
-const CUIS_FIX = { r7:'Италия', r17:'Италия', r23:'Италия', r24:'Италия', r25:'Китай', r32:'САЩ', r36:'Европа', b2:'България' };
+const CUIS_FIX = { r7:'Италия', r17:'Италия', r23:'Италия', r24:'Италия', r25:'Китай', r32:'САЩ', r36:'Европа', b2:'България', a3:'Китай' };
 REC_RAW.forEach(a => { REC[a[0]] = { id:a[0], title:a[1], slots:a[2], min:a[3], ap:a[4], ing:a[5], steps:a[6], cuisine: a[7] || CUIS_FIX[a[0]] || 'България' }; });
+// Кухня на седмицата: групи от кухни, от които човек избира
+const CUIS = [['mix', 'Смесено'], ['bg', 'Българска'], ['it', 'Италианска'], ['med', 'Средиземноморска'], ['asia', 'Азиатска'], ['am', 'Мексиканска и американска'], ['eu', 'Европейска']];
+const CUIS_OF = { 'България': 'bg', 'Италия': 'it', 'Гърция': 'med', 'Испания': 'med', 'Близък изток': 'med', 'Мароко': 'med', 'Китай': 'asia', 'Япония': 'asia', 'Тайланд': 'asia', 'Азия': 'asia', 'Индия': 'asia', 'Мексико': 'am', 'САЩ': 'am', 'Франция': 'eu', 'Англия': 'eu', 'Унгария': 'eu', 'Полша': 'eu', 'Швеция': 'eu', 'Европа': 'eu' };
+const cuisOf = r => CUIS_OF[r.cuisine] || 'eu';
+const cuisOn = pr => pr && pr.cuisine && pr.cuisine !== 'mix' ? pr.cuisine : '';
+// Предимство за ястията от избраната кухня: силно за обяд и вечеря, по-слабо за закуска и снакс
+const cuisBonus = (r, T, pr) => { const c = cuisOn(pr); return c && cuisOf(r) === c ? (T === 'l' || T === 'd' ? 3.2 : 1.2) : 0; };
 const RARE = new Set(['tf','th','nd','co','pk']); // по-специфични продукти: може да ги няма във всеки магазин
 REC_RAW.forEach(a => { REC[a[0]].rare = REC[a[0]].ing.map(x => x[0]).filter(i => RARE.has(i)); });
 const APP_INFO = [
@@ -342,7 +349,7 @@ function portionCost(r, ctx){
 // Твърди филтри
 function allowed(r, slot, day, pr){
   if (!(r.slots.includes(slot))) return false;
-  if (pr.world === false && r.cuisine !== 'България') return false;
+  if (pr.world === false && r.cuisine !== 'България' && !(cuisOn(pr) && cuisOf(r) === cuisOn(pr))) return false;
   if (pr.common !== false && r.rare.length) return false;
   for (const a of avoidOf(pr)) if (r.flags.has(a)) return false;
   if (pr.diet === 'veg' && !r.veg) return false;
@@ -422,10 +429,11 @@ function genOnce(pr, st, ctx, seed){
         const u = used[r.id] || 0;
         const marg = listCost(items.concat([{ rid:r.id, p, day, slot:T }]), ctx) - base;
         const egg = r.ing.some(([id, q]) => id === 'ya' && q >= 2) ? items.filter(o => o.day === day && REC[o.rid].ing.some(([id, q]) => id === 'ya' && q >= 2)).length : 0;
-        let sc = scoreBase(r, st, pr, items, 0, rand) - sim(r, items, it) - u * 1.2 - egg * 1.2 - (sameNear(r, items, it) ? 2.5 : 0) - 0.9 * apxN(r, ctx) - 1.4 * Math.min(2, Math.abs(marg / target - 1));
+        const cb = cuisBonus(r, T, pr);
+        let sc = scoreBase(r, st, pr, items, 0, rand) + cb * 2 - sim(r, items, it) - u * 1.2 - egg * 1.2 - (sameNear(r, items, it) ? 2.5 : 0) - 0.9 * apxN(r, ctx) - 1.4 * Math.min(2, Math.abs(marg / target - 1));
         const c = { r, sc, marg };
         if (!best || sc > best.sc) best = c;
-        if (marg <= target * 1.4 && (!bestEl || sc > bestEl.sc)) bestEl = c;
+        if (marg <= target * (cb ? 1.9 : 1.4) && (!bestEl || sc > bestEl.sc)) bestEl = c;
       }
       let pick = bestEl;
       if (!pick) pick = pool.map(r => ({ r, marg: listCost(items.concat([{ rid:r.id, p, day, slot:T }]), ctx) - base })).sort((a,b) => a.marg - b.marg)[0];
@@ -464,7 +472,7 @@ function ensureMeat(plan, pr, st, ctx, rand){
           const test = plan.items.map((o, j) => j === i ? { ...o, rid: r.id } : o);
           const nt = listCost(test, ctx);
           if (nt > Math.max(pr.budget, cur) + 1e-9) continue;
-          const sc = scoreBase(r, st, pr, plan.items, i, rand) - sim(r, plan.items, it) - 0.6 * (nt - cur);
+          const sc = scoreBase(r, st, pr, plan.items, i, rand) + cuisBonus(r, T, pr) - cuisBonus(REC[it.rid], T, pr) - sim(r, plan.items, it) - 0.6 * (nt - cur);
           if (!best || sc > best.sc) best = { i, rid: r.id, sc };
         }
       });
@@ -492,8 +500,8 @@ function repair(plan, pr, st, ctx){
         if (lock && !isMeat(r)) continue;
         if ((cnt[r.id] || 0) >= (caps[it.slot] || 1) + extra || sameNear(r, plan.items, it)) continue;
         const test = plan.items.map((o, j) => j === i ? { ...o, rid: r.id } : o);
-        const save = cur - listCost(test, ctx);
-        if (save > 0.05 && (!best || save > best.save)) best = { i, rid: r.id, save };
+        const save = cur - listCost(test, ctx), adj = save - 0.5 * (cuisBonus(REC[it.rid], it.slot, pr) - cuisBonus(r, it.slot, pr)) / 3.2;
+        if (save > 0.05 && (!best || adj > best.adj)) best = { i, rid: r.id, save, adj };
       }
     });
     if (!best) break;
@@ -520,7 +528,7 @@ function fill(plan, pr, st, ctx, rand){
         const test = plan.items.map((o, j) => j === i ? { ...o, rid: r.id } : o);
         const nt = listCost(test, ctx);
         if (nt <= cur + 0.3 || nt > pr.budget * 0.99) continue;
-        const sc = scoreBase(r, st, pr, test, i, half) - sim(r, test, test[i]) - 0.9 * (apxN(r, ctx) - apxN(old, ctx)) - s0 + 2.5 * (nt - cur) / Math.max(1, pr.budget - cur) + rand() * 0.6;
+        const sc = scoreBase(r, st, pr, test, i, half) + cuisBonus(r, it.slot, pr) - cuisBonus(old, it.slot, pr) - sim(r, test, test[i]) - 0.9 * (apxN(r, ctx) - apxN(old, ctx)) - s0 + 2.5 * (nt - cur) / Math.max(1, pr.budget - cur) + rand() * 0.6;
         if (!best || sc > best.sc) best = { i, rid: r.id, sc };
       }
     });
@@ -541,7 +549,7 @@ function swapItem(plan, idx, pr, st, ctx, seed){
     if (r.id === it.rid || !allowed(r, it.slot, it.day, pr)) continue;
     const test = plan.items.map((o, j) => j === idx ? { ...o, rid: r.id } : o);
     const nt = listCost(test, ctx);
-    all.push({ r, nt, rep: (cnt[r.id] || 0) >= (caps[it.slot] || 1) || sameNear(r, plan.items, it), sc: scoreBase(r, st, pr, plan.items, idx, rand) - sim(r, plan.items, it) - (sameNear(r, plan.items, it) ? 2.5 : 0) - 0.9 * apxN(r, ctx) + (cur - nt) * 0.2 });
+    all.push({ r, nt, rep: (cnt[r.id] || 0) >= (caps[it.slot] || 1) || sameNear(r, plan.items, it), sc: scoreBase(r, st, pr, plan.items, idx, rand) + cuisBonus(r, it.slot, pr) - sim(r, plan.items, it) - (sameNear(r, plan.items, it) ? 2.5 : 0) - 0.9 * apxN(r, ctx) + (cur - nt) * 0.2 });
   }
   if (!all.length) return { why: 'none' };
   const fresh = all.filter(o => !o.rep), base = fresh.length ? fresh : all;
@@ -1048,6 +1056,8 @@ function planView() {
   const town = window.KZPS && window.KZPS.towns[P.town] ? window.KZPS.towns[P.town][0] : '';
   let h = `<div class="dhead"><div><h1 class="ptitle">Седмичен план <span class="n">(7 дни)</span></h1><p class="note" style="font-size:.95rem;color:var(--ink)">Персонално меню за вашето семейство · ${P.adults} възрастни, ${P.children} деца${town ? ' · ' + esc(town) : ''} · ${esc(P.store)}</p></div>${meterView(total, bud)}</div>
   <div class="mhide">${meterView(total, bud)}</div>`;
+  if (cuisOn(P)) { const ld = S.plan.items.filter(i => i.slot === 'l' || i.slot === 'd'), k = ld.filter(i => cuisOf(REC[i.rid]) === cuisOn(P)).length, nm = (CUIS.find(c => c[0] === cuisOn(P)) || [])[1] || '';
+    h += `<p class="note">Кухня на седмицата: <b>${esc(nm)}</b> · ${k} от ${ld.length} обяда и вечери${k < ld.length / 2 ? '. Повече такива ястия няма при твоите ограничения и бюджет.' : ''} ${FAM.mine ? '' : '<button class="lnk" data-act="newweek" style="padding:0">смени</button>'}</p>`; }
   if (over && !FAM.mine) { const rx = relaxOpts(P);
     h += `<div class="warn"><b>Най-ниската сума, която успях да постигна, е ${eur(total)}: с ${eur(total - bud)} над бюджета ти от ${eur(bud)}.</b> По-евтини ястия при твоите ограничения (${esc(limitsText(P))}) няма.${rx.length ? ' Какво ще помогне:<div class="acts">' + rx.map(o => `<button class="btn ghost sm" data-act="relax" data-v="${o.k}">${esc(o.t)}: ≈ ${eur(o.total)}</button>`).join('') + '</div>' : ' Увеличи бюджета или разхлаби някой филтър.'}</div>`; }
   else if (over) h += `<div class="warn">Над бюджета с ${eur(total - bud)}.</div>`;
@@ -1066,7 +1076,7 @@ function planView() {
     <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span>${FAM.mine ? `<span class="note">${num1(it.p)} порции</span>` : stp(num1(it.p), 'pm', 'pp', `data-i="${idx}"`, ' sm', 'порциите')}</div>
     ${mealActs(idx)}</article>`;
   }
-  h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">${svg('swap')}Генерирай седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
+  h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="lbl" style="margin-top:10px">Каква кухня тази седмица?</div><div class="chips">${CUIS.map(([k, n]) => chip((P.cuisine || 'mix') === k, 'cuis', k, n)).join('')}</div><div class="acts"><button class="btn sm" data-act="newyes">${svg('swap')}Генерирай седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
   <p class="src">Цени: „Колко струва“ (КЗП)${window.KZPS ? ', ' + window.KZPS.date.split('-').reverse().join('.') : ''}.${L.lines.some(l => approx(l.id)) ? ' Приблизителните са отбелязани в списъка.' : ''} Проверявай етикетите за алергени.</p></div>`;
   return h;
 }
@@ -1739,6 +1749,7 @@ document.addEventListener('click', e => {
     case 'pp': S.plan.items[i].p = Math.min(20, S.plan.items[i].p + 1); save(); break;
     case 'rate': S.rating[v] = S.rating[v] === +b.dataset.n ? 0 : +b.dataset.n; if (!S.rating[v]) delete S.rating[v]; save(); break;
     case 'newweek': UI.confirmNew = true; break;
+    case 'cuis': P.cuisine = v; save(); break;
     case 'newno': UI.confirmNew = false; break;
     case 'newyes': startGen(false); return;
     case 'relax': { const o = RELAX.find(x => x[0] === v), ch = o && o[2](P); if (!ch) break; Object.assign(P, ch); const sd = S.plan.seed || S.seed; S.plan = generate(P, stNow(), ctxNow(), sd); S.plan.ad = P.adults; S.plan.ch = P.children; S.checked = {}; UI.rx = null; save(); toast('Менюто е подредено наново: ' + eur(listCost(S.plan.items, ctxNow())) + '. Промяната е запазена в настройките.'); break; }
@@ -1775,7 +1786,7 @@ document.addEventListener('click', e => {
   render();
   if (!['wnext', 'wback', 'gen', 'tab', 'favs', 'newyes', 'editp'].includes(a)) { window.scrollTo(0, y); const n = document.querySelector('.sheet-in'); if (n) n.scrollTop = sy; }
 });
-const OWNER_ONLY = new Set(['pshop', 'relax', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
+const OWNER_ONLY = new Set(['pshop', 'relax', 'cuis', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
 document.addEventListener('submit', e => { const f = e.target; if (!f.classList || !f.classList.contains('rform')) return; e.preventDefault(); sendRep(f.dataset.rep); });
 document.addEventListener('input', e => {
   const t = e.target;
