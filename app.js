@@ -994,7 +994,7 @@ function planView() {
     ${mealActs(idx)}</article>`;
   }
   h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">${svg('swap')}Генерирай седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
-  <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. ${L.lines.some(l => approx(l.id)) ? ' Продуктите, които ги няма там, са с приблизителна цена и са отбелязани в списъка.' : ''} Информацията за алергените е ориентировъчна: винаги проверявай етикетите на продуктите.</span></div></div>`;
+  <p class="src">Цени: „Колко струва“ (КЗП)${window.KZPS ? ', ' + window.KZPS.date.split('-').reverse().join('.') : ''}.${L.lines.some(l => approx(l.id)) ? ' Приблизителните са отбелязани в списъка.' : ''} Проверявай етикетите за алергени.</p></div>`;
   return h;
 }
 
