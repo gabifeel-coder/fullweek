@@ -29,7 +29,7 @@ jobs:
           mkdir -p _site/vendor
           cp index.html app.js config.js kzp-prices.js kzp-stores.json places.json recipes-extra.js _site/
           cp vendor/*.js _site/vendor/
-          cp -r img fonts _site/
+          cp -r img fonts kzp-brands _site/
           cp privacy.html terms.html legal.css places-LICENSE.txt _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
