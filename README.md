@@ -24,6 +24,7 @@
    - Накрая `supabase/hardening.sql`.
    - И `supabase/family.sql` за общото семейство.
    - И `supabase/cleanup.sql`: всяка нощ трие старите данни (сигнали над 60 дни, предложения над 30 дни и т.н.).
+   - `supabase/allergens.sql`: позволява новите 6 алергена от ЕС при членовете на семейството.
    - `supabase/backup.sql`: ръчно резервно копие веднъж месечно (Run → Export → Download CSV). Пази файла само на своя компютър.
    - И `supabase/promos.sql` за рекламите на местни магазини (Настройки → Реклами, вижда се само от администратора).
    - Project Settings → API: копирай *Project URL* и *anon / publishable key* в `config.js`.

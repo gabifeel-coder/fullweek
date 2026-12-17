@@ -31,7 +31,7 @@ create table if not exists public.family_members (
   rel       text not null default 'ot' check (rel in ('sp', 'ch', 'mo', 'fa', 'gp', 'ot')),
   name      text not null default '' check (char_length(name) <= 24),
   av        text[] not null default '{}'
-            check (av <@ array['gluten','lactose','nuts','egg','soy','sesame','pork','beef','chicken','fish']::text[]),
+            check (av <@ array['gluten','lactose','nuts','egg','soy','sesame','celery','mustard','crustaceans','molluscs','lupin','sulphites','pork','beef','chicken','fish']::text[]),
   joined_at timestamptz not null default now(),
   check (user_id <> owner)
 );

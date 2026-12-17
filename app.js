@@ -67,10 +67,10 @@ const ING_RAW = [
   ['sl','Сол','г',1000,0.55,0,0,0,0,'','s',1],
   ['zh','Захар','г',1000,0.58,400,0,100,0,'','s',1],
   ['pd','Подправки (червен пипер, чубрица, черен пипер)','г',50,1.20,250,12,45,10,'','s',1],
-  ['ox','Оцет','мл',500,0.90,20,0,0.6,0,'','s',1],
+  ['ox','Оцет','мл',500,0.90,20,0,0.6,0,'sulphites','s',1],
   ['sy','Соев сос','мл',250,2.20,60,6,6,0,'gluten soy','s'],
   ['co','Кокосово мляко (консерва)','мл',400,1.90,200,2,3,21,'','c'],
-  ['cr','Подправка къри','г',40,1.30,250,12,45,10,'','s'],
+  ['cr','Подправка къри','г',40,1.30,250,12,45,10,'celery mustard','s'],
   ['cm','Кимион и чили','г',40,1.30,250,12,45,10,'','s'],
   ['tt','Тортили','бр',8,1.90,130,3.5,22,3,'gluten','h'],
   ['pi','Питки','бр',4,1.40,165,5.5,33,1,'gluten','h'],
@@ -244,7 +244,7 @@ const REL = [['me', 'Аз'], ['sp', 'Съпруг/а'], ['ch', 'Дете'], ['mo
 const relName = r => (REL.find(x => x[0] === r) || REL[6])[1];
 const avoidOf = pr => { const m = ((pr && pr.members) || []).concat((pr && pr.linked) || []); if (!m.length) return (pr && pr.avoid) || []; const s = new Set(pr.avoid || []); m.forEach(x => (x.av || []).forEach(a => s.add(a))); return [...s]; };
 const memName = (x, i, all) => x.n || (relName(x.r) + (all.filter(y => !y.n && y.r === x.r).length > 1 ? ' ' + (all.filter((y, j) => j <= i && !y.n && y.r === x.r).length) : ''));
-const AVOID_OPTS = [['gluten','Глутен'],['lactose','Лактоза'],['nuts','Ядки'],['egg','Яйца'],['soy','Соя'],['sesame','Сусам'],['pork','Свинско'],['beef','Говеждо'],['chicken','Пилешко'],['fish','Риба']];
+const AVOID_OPTS = [['gluten','Глутен'],['lactose','Лактоза'],['nuts','Ядки'],['egg','Яйца'],['soy','Соя'],['sesame','Сусам'],['celery','Целина'],['mustard','Синап (горчица)'],['crustaceans','Ракообразни'],['molluscs','Мекотели'],['lupin','Лупина'],['sulphites','Сулфити'],['pork','Свинско'],['beef','Говеждо'],['chicken','Пилешко'],['fish','Риба']];
 
 // ===== Цени от КЗП „Колко струва“: медиана по вериги за цялата страна (файл kzp-prices.js). Вградените данни по-долу са резерва (Монтана, 14.12.2026). =====
 const KZP_LIVE = !!(window.FW_KZP && window.FW_KZP.prices);
@@ -936,7 +936,7 @@ function wizardView() {
   if (UI.step === 2) {
     const names = Object.fromEntries(AVOID_OPTS), extra = d.avoid.some(k => !AV_MAIN.includes(k)) || d.diet !== 'all';
     body = `<div class="chips grid3">${chip(!d.avoid.length && d.diet === 'all', 'avoidnone', '', 'Няма')}${AV_MAIN.map(k => chip(d.avoid.includes(k), 'avoid', k, names[k])).join('')}${chip(!!UI.amore || extra, 'avoidmore', '', 'Друго')}</div>
-    ${UI.amore ? `<div class="more"><div class="lbl">Други продукти</div><div class="chips">${AVOID_OPTS.filter(([k]) => !AV_MAIN.includes(k)).map(([k, n]) => chip(d.avoid.includes(k), 'avoid', k, n)).join('')}</div><div class="lbl">Диета</div><div class="chips">${[['all', 'Без диета'], ['veg', 'Вегетарианска'], ['lowcarb', 'Нисковъглехидратна']].map(([k, n]) => chip(d.diet === k, 'diet', k, n)).join('')}</div></div>` : ''}
+    ${UI.amore ? `<div class="more"><div class="lbl">Други алергени и продукти</div><div class="chips">${AVOID_OPTS.filter(([k]) => !AV_MAIN.includes(k)).map(([k, n]) => chip(d.avoid.includes(k), 'avoid', k, n)).join('')}</div><div class="lbl">Диета</div><div class="chips">${[['all', 'Без диета'], ['veg', 'Вегетарианска'], ['lowcarb', 'Нисковъглехидратна']].map(([k, n]) => chip(d.diet === k, 'diet', k, n)).join('')}</div></div>` : ''}
     ${hint('shield', 'Няма да включваме ястия с избраните алергени.')}<p class="note">Алергии на отделен човек добавяте в Настройки → Членове на семейството.</p><p class="note">Информацията за алергените е ориентировъчна. Винаги проверявайте етикетите.</p>`;
   }
   if (UI.step === 3) body = `<div class="apps">${APP_INFO.map(a => appCard(d.appliances.includes(a[0]), a)).join('')}</div>`;
@@ -1385,7 +1385,7 @@ const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Ос
 function sheetView() {
   const it = S.plan.items[UI.open]; if (!it) return '';
   const r = REC[it.rid], ctx = ctxNow(), pc = portionCost(r, ctx), rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
-  const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
+  const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['celery', 'целина'], ['mustard', 'синап'], ['crustaceans', 'ракообразни'], ['molluscs', 'мекотели'], ['lupin', 'лупина'], ['sulphites', 'сулфити'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
   const body = tab === 'r' ? `<h3>Необходими продукти <span class="n">(${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>
   <h3>Начин на приготвяне</h3><ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>`
     : `<dl class="dl card"><dt>Калории</dt><dd>${kc(r.n.kcal)}</dd><dt>Протеини</dt><dd>${r.n.p} г</dd><dt>Въглехидрати</dt><dd>${r.n.c} г</dd><dt>Мазнини</dt><dd>${r.n.f} г</dd><dt>Време</dt><dd>${r.min} мин</dd><dt>Уреди</dt><dd>${r.ap.map(a => esc(APP_NAME[a] || a)).join(', ')}</dd></dl><p class="note">Стойностите са на порция за един човек, ориентировъчно.</p><p class="note">${fl.length ? 'Съдържа: ' + fl.join(', ') + '. ' : ''}Проверявай етикетите на продуктите.${r.rare.length ? ' По-специфични продукти: ' + r.rare.map(i => ING[i].name.toLowerCase()).join(', ') + '.' : ''}</p>`;
