@@ -823,6 +823,9 @@ async function sendRep(id) {
   toast('Благодарим! Щом поне трима отчетат подобна цена, тя се сменя за всички.');
 }
 const ctxNow = () => mkCtx(S.profile, effMap());
+// Продукт без цена в „Колко струва“ (и без цена от магазина): цената е приблизителна и го пишем ясно.
+const approx = (id, em) => !(em || effMap())[id] && !(id in KZP_DEFAULT);
+const priceTag = (id, em) => { const e = em[id]; return e && e.k === 4 ? '<small class="apx shp">цена, въведена от магазина</small>' : approx(id, em) ? '<small class="apx">приблизителна цена · няма я в „Колко струва“</small>' : ''; };
 
 function newPlan(keepPrev) {
   if (keepPrev && S.plan) S.prevIds = S.plan.items.map(i => i.rid);
@@ -979,7 +982,7 @@ function planView() {
     ${mealActs(idx)}</article>`;
   }
   h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">${svg('swap')}Генерирай седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
-  <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. Информацията за алергените е ориентировъчна: винаги проверявай етикетите на продуктите.</span></div></div>`;
+  <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. ${L.lines.some(l => approx(l.id)) ? ' Продуктите, които ги няма там, са с приблизителна цена и са отбелязани в списъка.' : ''} Информацията за алергените е ориентировъчна: винаги проверявай етикетите на продуктите.</span></div></div>`;
   return h;
 }
 
@@ -1182,8 +1185,9 @@ document.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter
 // ---------- списък ----------
 function listView() {
   const ctx = ctxNow(), L = buildList(S.plan.items, ctx), sh = shopRec(), bud = S.profile.budget, over = L.total > bud + 0.005, rk = NET.ok ? curKey() : '', em = effMap();
+  const apL = L.lines.filter(l => approx(l.id, em)), apN = apL.length, apSum = apL.reduce((t, l) => t + l.cost, 0);
   let h = `<h1 class="ptitle">Списък за пазаруване</h1>${sendBar()}
-  <section class="tot"><div class="row">${svg('cart')}<div class="tt"><b>Обща стойност:</b><small>(цени от ${esc(STORE_LBL[S.profile.store] || S.profile.store)}${sh && window.KZPS && window.KZPS.towns[S.profile.town] ? ', ' + esc(window.KZPS.towns[S.profile.town][0]) : ''})</small></div><span class="sum">${eur(L.total)}</span></div><div class="ok${over ? ' bad' : ''}">${svg(over ? 'alert' : 'check')}${over ? 'Над бюджета с ' + eur(L.total - bud) : 'В рамките на бюджета: ' + eur(bud)}</div></section>${sh || S.profile.sid ? '' : '<div class="warn">Избери своя град и магазин, за да видиш реалните цени в него.<div class="acts"><button class="btn sm" data-act="shopset">Избери магазин</button></div></div>'}<div class="cats two">`;
+  <section class="tot"><div class="row">${svg('cart')}<div class="tt"><b>Обща стойност:</b><small>(${S.profile.sid ? 'цени, въведени от ' + esc(S.profile.store) : 'цени от ' + esc(STORE_LBL[S.profile.store] || S.profile.store) + (sh && window.KZPS && window.KZPS.towns[S.profile.town] ? ', ' + esc(window.KZPS.towns[S.profile.town][0]) : '')})</small></div><span class="sum">${eur(L.total)}</span></div><div class="ok${over ? ' bad' : ''}">${svg(over ? 'alert' : 'check')}${over ? 'Над бюджета с ' + eur(L.total - bud) : 'В рамките на бюджета: ' + eur(bud)}</div>${apN ? `<p class="apnote">${svg('info')}<span>От сумата ${eur(apSum)} са по приблизителни цени: ${apN === 1 ? '1 продукт го няма' : apN + ' продукта ги няма'} в „Колко струва“. Отбелязани са в списъка.</span></p>` : ''}</section>${sh || S.profile.sid ? '' : '<div class="warn">Избери своя град и магазин, за да видиш реалните цени в него.<div class="acts"><button class="btn sm" data-act="shopset">Избери магазин</button></div></div>'}<div class="cats two">`;
   const allDone = L.lines.length && L.lines.every(l => S.checked[l.id]);
   if (!L.lines.length) h += `<div class="empty">${svg('basket')}<b>Списъкът е празен</b><p>Всичко за седмицата го имате вкъщи. Ако нещо е свършило, махни отметката „вкъщи“ от „Продукти“.</p></div>`;
   else if (allDone) h += `<div class="empty ok">${svg('check')}<b>Всичко е купено</b><p>Приятно готвене! Сборът по-горе остава, за да сравняваш с бюджета.</p></div>`;
@@ -1196,7 +1200,7 @@ function listView() {
     h += `<section class="cat${open ? ' open' : ''}"><button class="cath" data-act="cat" data-v="L${c}" data-o="${open ? 1 : 0}" aria-expanded="${open}"><span>${cn}</span><span class="sumc">– ${eur(sub)}</span>${chev('down')}</button><div class="cbody">`;
     for (const l of ls) {
       const ck = !!S.checked[l.id];
-      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt">${esc(ingName(l.id))} – ${niceQty(l.id, l.packs * ING[l.id].pack)}</span><span class="pr">${eur(l.cost)}</span></button>${ck && rk ? repUI(l.id, rk, em) : ''}`;
+      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt">${esc(ingName(l.id))} – ${niceQty(l.id, l.packs * ING[l.id].pack)}${priceTag(l.id, em)}</span><span class="pr">${eur(l.cost)}</span></button>${ck && rk ? repUI(l.id, rk, em) : ''}`;
     }
     h += '</div></section>';
   }
@@ -1229,7 +1233,7 @@ function itemsView() {
     for (const a of ING_RAW.filter(a => a[10] === c && (!f || a[1].toLowerCase().includes(f)))) {
       shown++;
       const id = a[0], g = ING[id], o = pm[id], e = em[id], has = P.pantry.includes(id), p = e ? e.p : g.price;
-      const src = e && e.k === 3 ? '<span class="bad">отчетена от ' + e.cn + ' клиенти</span>' : e && e.k === 4 ? 'цена от магазина, ' + dmy(e.d) : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта' : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
+      const src = e && e.k === 3 ? '<span class="bad">отчетена от ' + e.cn + ' клиенти</span>' : e && e.k === 4 ? 'цена, въведена от магазина, ' + dmy(e.d) : approx(id, em) ? '<span class="apx">приблизителна цена · няма я в „Колко струва“</span>' : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта' : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
       h += `<article class="pcard">${PROD_IMG.has(id) ? `<span class="pimg im"><img src="img/prod/${id}.webp" alt="${esc(ingName(id))}" width="86" height="86" loading="lazy" decoding="async"></span>` : `<span class="pimg" aria-hidden="true">${svg(CAT_IC[c])}</span>`}
       <div class="pn"><b>${esc(ingName(id))}</b><small>${packLabel(id)}</small><small class="m">${src}</small></div>
       <div class="pside"><span class="pbtn" style="cursor:default">${eur(p)}</span><button class="home${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}" aria-label="Имам ${esc(ingName(id))} вкъщи" title="${has ? 'Имам го вкъщи' : 'Нямам го вкъщи'}">${svg('home')}</button></div></article>`;
