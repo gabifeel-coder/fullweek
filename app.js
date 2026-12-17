@@ -133,8 +133,8 @@ const REC_RAW = [
  ['r16','Тюрлю гювеч','d',75,['фурна'],[['kt',500],['tk',400],['pt',300],['cu',300],['dm',400],['mr',150],['lk',100],['ol',50],['pd',6],['sl',6]],['Нарежи всички зеленчуци на едро и ги смеси с олио и подправки.','Подреди в гювеч или тава.','Печи при 190°C около 60 минути, като разбъркаш веднъж.']],
  ['r17','Паста с риба тон','ld',25,['котлон'],[['sg',400],['tn',320],['kd',400],['ch',10],['ol',30],['sl',5]],['Запържи чесъна в олиото и добави доматите.','Вари соса 10 минути и прибави тона.','Свари пастата и я смеси със соса.']],
  ['r18','Хек на фурна с картофи','d',45,['фурна'],[['hk',600],['kt',800],['lm',1],['ol',40],['ch',10],['sl',6]],['Нарежи картофите на дялове и ги запечи 20 минути при 200°C.','Добави рибата, подправена с чесън, сол и лимон.','Печи още 15 минути.']],
- ['r19','Пилешки хапки в Air fryer','ld',20,['еър фрайър'],[['pf',600],['bra',50],['ya',1],['hl',80],['ol',20],['pd',5],['dm',300],['sl',5]],['Нарежи филето на хапки и го овкуси.','Овалвай в брашно, яйце и натрошен хляб.','Пържи на еър фрайър 12 минути при 190°C. Сервирай с нарязани домати.']],
- ['r20','Пилешки бутчета в Air fryer','d',40,['еър фрайър'],[['pb',1000],['kt',600],['ol',20],['pd',8],['sl',6]],['Подправи бутчетата с олио и подправки.','Пържи 25 минути при 190°C и обърни по средата.','Добави нарязаните картофи за последните 15 минути.']],
+ ['r19','Пилешки хапки в еър фрайър','ld',20,['еър фрайър'],[['pf',600],['bra',50],['ya',1],['hl',80],['ol',20],['pd',5],['dm',300],['sl',5]],['Нарежи филето на хапки и го овкуси.','Овалвай в брашно, яйце и натрошен хляб.','Пържи на еър фрайър 12 минути при 190°C. Сервирай с нарязани домати.']],
+ ['r20','Пилешки бутчета в еър фрайър','d',40,['еър фрайър'],[['pb',1000],['kt',600],['ol',20],['pd',8],['sl',6]],['Подправи бутчетата с олио и подправки.','Пържи 25 минути при 190°C и обърни по средата.','Добави нарязаните картофи за последните 15 минути.']],
  ['r21','Пилаф с пиле','ld',50,['мултикукър'],[['pb',800],['ri',300],['mr',150],['lk',100],['ol',30],['pd',5],['sl',6]],['Запържи месото, лука и морковите в режим "пържене".','Добави ориза, подправките и 600 мл вода.','Включи програма "пилаф" за 30 минути.']],
  ['r22','Боб яхния','ld',100,['мултикукър'],[['bo',300],['lk',150],['mr',150],['ts',100],['pd',8],['ol',30],['sl',8]],['Накисни боба предния ден.','Сложи всичко в купата с 1 л вода.','Включи програма "яхния" за 90 минути.']],
  ['r23','Спагети карбонара','ld',20,['котлон'],[['sg',400],['bk',150],['ya',3],['kk',80],['sl',3]],['Свари спагетите.','Запържи бекона до хрупкавост.','Смеси горещата паста с бекона, а след това с яйцата и настърган кашкавал, докато станат кремообразни.']],
@@ -219,7 +219,7 @@ const APP_INFO = [
  ['котлон','Котлон','hob'],
  ['фурна','Фурна','oven'],
  ['микровълнова','Микровълнова','microwave'],
- ['еър фрайър','Air fryer','airfryer'],
+ ['еър фрайър','Еър фрайър','airfryer'],
  ['мултикукър','Мултикукър','multicooker'],
  ['тенджера под налягане','Тенджера под налягане','pressure'],
  ['бавноварка','Уред за бавно готвене','slowcooker'],
@@ -645,7 +645,7 @@ async function onLogin(user) {
   memberPlan();
   if (FAM.mine) { await reqLoad(); render(); } else if (FAM.ok) famLoad();
 }
-function onLogout() { USER = null; S = freshS(); NET = netFresh(); FAM = famFresh(); PROMO = promoFresh(); UI = { shut: {}, tab: 'plan', wizard: false, step: 0, draft: null, open: null, confirmNew: false, confirmReset: false, filter: '', toast: '', auth: 'login' }; render(); }
+function onLogout() { try { Object.keys(localStorage).filter(k => k.startsWith(KEY + ':')).forEach(k => localStorage.removeItem(k)); } catch (e) {} USER = null; S = freshS(); NET = netFresh(); FAM = famFresh(); PROMO = promoFresh(); UI = { shut: {}, tab: 'plan', wizard: false, step: 0, draft: null, open: null, confirmNew: false, confirmReset: false, filter: '', toast: '', auth: 'login' }; render(); }
 function pushState(now) {
   if (!SB || !USER || FAM.mine) return;
   clearTimeout(syncTimer);
@@ -668,7 +668,7 @@ function initAuth() {
   });
   SB.auth.getSession().then(({ data }) => { AUTH_READY = true; if (data && data.session && UI.auth !== 'reset') { if (!USER) onLogin(data.session.user); } else render(); });
 }
-const AUTH_ERR = m => /invalid login/i.test(m) ? 'Грешен имейл или парола.' : /not confirmed/i.test(m) ? 'Първо потвърди имейла си от писмото, което ти изпратихме.' : /already registered|already exists/i.test(m) ? 'Вече има акаунт с този имейл. Влез или избери „Забравена парола“.' : /password.*(at least|short|6)/i.test(m) ? 'Паролата трябва да е поне 8 знака.' : /rate limit|too many/i.test(m) ? 'Твърде много опити. Опитай пак след малко.' : 'Нещо се обърка: ' + m;
+const AUTH_ERR = m => /invalid login/i.test(m) ? 'Грешен имейл или парола.' : /not confirmed/i.test(m) ? 'Първо потвърди имейла си от писмото, което ти изпратихме.' : /already registered|already exists/i.test(m) ? 'Вече има акаунт с този имейл. Влез или избери „Забравена парола“.' : /password.*(at least|short|6)/i.test(m) ? 'Паролата трябва да е поне 8 знака.' : /rate limit|too many/i.test(m) ? 'Твърде много опити. Опитай пак след малко.' : /invalid.*email|email.*invalid|valid email/i.test(m) ? 'Провери имейла. Изглежда не е написан правилно.' : /weak|password should/i.test(m) ? 'Паролата е твърде лесна. Ползвай поне 8 знака с букви и цифри.' : /same.*password|different from the old/i.test(m) ? 'Новата парола трябва да е различна от старата.' : /network|fetch|failed to fetch/i.test(m) ? 'Няма връзка. Провери интернета и опитай пак.' : 'Нещо се обърка. Опитай пак след малко.';
 function authView() {
   const m = UI.auth || 'login', msg = UI.authMsg ? `<div class="${UI.authOk ? 'hint' : 'warn'}" role="status">${esc(UI.authMsg)}</div>` : '';
   const hero = `<div class="hero">${logo()}<div class="brand"><span>${BRAND}</span></div><p>Седмично меню за цялото семейство на разумен бюджет</p></div>`;
@@ -806,7 +806,7 @@ async function shopLoad() {
 async function setShopPrice(id, v) {
   const sid = NET.my.id;
   const r = await sbq(v > 0 ? SB.from('shop_prices').upsert({ shop_id: sid, ing: id, price: Math.round(v * 100) / 100 }) : SB.from('shop_prices').delete().eq('shop_id', sid).eq('ing', id));
-  if (r && r.error) { toast('Не успях да запазя: ' + (r.error.message || r.error)); return; }
+  if (r && r.error) { toast('Не успях да запазя цената. Опитай пак.'); return; }
   await shopLoad(); render(); toast(v > 0 ? 'Цената е запазена' : 'Цената е махната');
 }
 async function sendRep(id) {
@@ -944,8 +944,8 @@ function wizardView() {
   const lead = UI.step > 0 ? `<button class="ib" data-act="wback" aria-label="Назад">${svg('back')}</button>` : S.profile ? `<button class="ib" data-act="wcancel" aria-label="Отказ">${svg('back')}</button>` : '<span></span>';
   return `<main class="wiz"><div class="wtop">${lead}${brand(false)}<span></span></div>
   <p class="wstep">Стъпка ${UI.step + 1} от ${WIZ.length}</p><div class="prog" role="progressbar" aria-label="Напредък" aria-valuemin="1" aria-valuemax="${WIZ.length}" aria-valuenow="${UI.step + 1}">${WIZ.map((_, i) => `<i class="${i <= UI.step ? 'on' : ''}"></i>`).join('')}</div>
-  <h1>${st.t}</h1><p class="sub">${st.s}</p>${body}</main>
-  <div class="wizbar"><div><button class="btn" data-act="${last ? 'gen' : 'wnext'}">${last ? svg('check') + 'Създай моето меню' : 'Напред'}</button></div></div>`;
+  ${UI.gen ? `<h1>Подреждам вашата седмица…</h1><p class="sub">Избирам ястия, които стават за всички у вас, и смятам опаковките по цените от „Колко струва“.</p>${skelCards(3)}` : `<h1>${st.t}</h1><p class="sub">${st.s}</p>${body}`}</main>
+  <div class="wizbar"><div>${UI.gen ? genBtn('Генерирам седмицата') : `<button class="btn" data-act="${last ? 'gen' : 'wnext'}">${last ? svg('check') + 'Генерирай седмица' : 'Напред'}</button>`}</div></div>`;
 }
 function budNote(d) { const per = d.budget / household(d); return `≈ ${eur(per)} на човек за седмицата.`; }
 function logo() { return '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.5h24"/><path d="M6.5 14.5V23a5 5 0 0 0 5 5h9a5 5 0 0 0 5-5v-8.5"/><path d="M2.5 17h4M25.5 17h4"/><path d="M13.5 11h5"/><path stroke-width="2" d="M11.5 2.8c-1.3 1.3 1.3 2.5 0 3.9M16 2.3c-1.3 1.3 1.3 2.6 0 4M20.5 2.8c-1.3 1.3 1.3 2.5 0 3.9"/></svg>'; }
@@ -957,6 +957,7 @@ function meterView(total, bud) {
   return `<section class="meter${over ? ' over' : ''}"><div class="meter-top"><span class="meter-n">${eur(total)}</span><span class="meter-of">от ${eur(bud)} бюджет</span></div><div class="barrow"><div class="bar" role="progressbar" aria-label="Използван бюджет" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div><span class="pct">${Math.round(total / bud * 100)}%</span></div></section>`;
 }
 function planView() {
+  if (UI.gen && !UI.gen.wiz) return genView();
   const P = S.profile, ctx = ctxNow(), L = buildList(S.plan.items, ctx), total = L.total, bud = P.budget, d = curDay();
   const over = total > bud + 0.005, missing = 7 * slotsOf(P).length - S.plan.items.length;
   const town = window.KZPS && window.KZPS.towns[P.town] ? window.KZPS.towns[P.town][0] : '';
@@ -977,8 +978,8 @@ function planView() {
     <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span>${FAM.mine ? `<span class="note">${num1(it.p)} порции</span>` : stp(num1(it.p), 'pm', 'pp', `data-i="${idx}"`, ' sm', 'порциите')}</div>
     ${mealActs(idx)}</article>`;
   }
-  h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">Да, нова седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
-  <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. Информацията за алергените е ориентировъчна.</span></div></div>`;
+  h += `</div>${promoSlot('plan')}${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">${svg('swap')}Генерирай седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
+  <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. Информацията за алергените е ориентировъчна: винаги проверявай етикетите на продуктите.</span></div></div>`;
   return h;
 }
 
@@ -1129,11 +1130,63 @@ const adShopPanel = () => {
   return h + `<label class="lbl" for="arphone">Телефон за връзка</label><input id="arphone" class="inp" maxlength="18" inputmode="tel" autocomplete="tel" value="${esc(d.phone)}" placeholder="0888 123 456"><label class="lbl" for="arnote">Бележка (по желание)</label><textarea id="arnote" class="inp" maxlength="300" rows="2" placeholder="Например за кой период и какво искаш да покажеш">${esc(d.note)}</textarea><div class="acts"><button class="btn sm" data-act="areq">Искам реклама</button></div><p class="note">Ще ти се обадим за цена и срок. Телефона го вижда само екипът на ${BRAND}.</p>`;
 };
 
+// ===== Анимации: генериране на седмицата (скелет + лента за напредък) и задържане за изтриване =====
+const REDUCE = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const GEN_MS = 1100, GEN_OK_MS = 550;
+// Лентата продължава оттам, докъдето е стигнала, дори ако екранът се прерисува междувременно.
+const genBtn = label => { const ok = UI.gen && UI.gen.ok, el = UI.gen ? Date.now() - UI.gen.t : 0;
+  return `<button class="btn genbtn${ok ? ' ok' : ''}" disabled aria-live="polite"><i class="gfill" aria-hidden="true" style="animation-delay:-${Math.min(el, GEN_MS)}ms"></i><span>${ok ? svg('check') + 'Седмицата е готова' : label}</span></button>`; };
+const skelCard = () => `<article class="meal skel" aria-hidden="true"><div class="sk sk-slot"></div><div class="sk sk-ph"></div><div class="mbody"><div class="sk sk-t"></div><div class="sk sk-l"></div><div class="sk sk-l s"></div></div></article>`;
+const skelCards = n => `<div class="meals" aria-busy="true" aria-label="Подреждам менюто">${Array.from({ length: n }, skelCard).join('')}</div>`;
+function genView() {
+  return `<h1 class="ptitle">Подреждам седмицата…</h1><p class="note">Избирам ястия, които стават за всички у вас, и смятам опаковките по цените от „Колко струва“.</p>${genBtn('Генерирам седмицата')}${skelCards(4)}`;
+}
+// Генериране: показваме скелета и лентата, после менюто. fromWiz: първото меню от въпросника.
+function startGen(fromWiz) {
+  if (UI.gen) return;
+  const had = !!S.plan && !!S.plan.items;
+  UI.gen = { t: Date.now(), ok: false, wiz: !!fromWiz }; UI.confirmNew = false; UI.open = null; window.scrollTo(0, 0); render();
+  const fast = REDUCE();
+  setTimeout(() => {
+    newPlan(had); UI.gen.ok = true; render();
+    setTimeout(() => {
+      UI.gen = null;
+      if (fromWiz) { UI.wizard = false; UI.draft = null; UI.step = 0; }
+      UI.tab = 'plan'; window.scrollTo(0, 0); render();
+      if (had) { promoWeek(); render(); }
+    }, fast ? 0 : GEN_OK_MS);
+  }, fast ? 150 : GEN_MS);
+}
+async function doDelete() {
+  if (UI.delbusy) return; UI.delbusy = true; render();
+  const r = await sbq(SB.rpc('delete_own_account')); UI.delbusy = false;
+  if (!r || r.error) { render(); toast('Не успях да изтрия профила. Провери връзката и опитай пак.'); return; }
+  UI.confirmReset = false; await sbq(SB.auth.signOut()); onLogout(); toast('Профилът и всички данни в него са изтрити');
+}
+const holdBtn = () => `<button class="btn danger sm holdbtn" data-hold="resetyes" aria-label="Задръж 2 секунди, за да изтриеш профила завинаги"${UI.delbusy ? ' disabled' : ''}><i aria-hidden="true"></i><span>${UI.delbusy ? 'Изтривам…' : 'Задръж, за да изтриеш'}</span></button>`;
+const HOLD_MS = 2000; let HOLD = null;
+function holdStart(b) {
+  if (HOLD || b.disabled) return;
+  b.classList.add('holding');
+  HOLD = { b, t: setTimeout(() => { const a = b.dataset.hold; HOLD = null; b.classList.remove('holding'); if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) {} if (a === 'resetyes') doDelete(); }, HOLD_MS) };
+}
+function holdEnd(early) { if (!HOLD) return; clearTimeout(HOLD.t); HOLD.b.classList.remove('holding'); HOLD = null; if (early) toast('Задръж бутона 2 секунди, за да изтриеш.'); }
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-hold]'); if (b && e.button === 0) { e.preventDefault(); holdStart(b); } });
+document.addEventListener('pointerup', () => holdEnd(true));
+document.addEventListener('pointercancel', () => holdEnd(false));
+document.addEventListener('pointerout', e => { if (HOLD && e.target.closest && e.target.closest('[data-hold]') === HOLD.b && !HOLD.b.contains(e.relatedTarget)) holdEnd(true); });
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
+document.addEventListener('keydown', e => { const b = (e.key === ' ' || e.key === 'Enter') && e.target.closest && e.target.closest('[data-hold]'); if (b) { e.preventDefault(); if (!e.repeat) holdStart(b); } });
+document.addEventListener('keyup', e => { if ((e.key === ' ' || e.key === 'Enter') && HOLD) holdEnd(true); });
+
 // ---------- списък ----------
 function listView() {
   const ctx = ctxNow(), L = buildList(S.plan.items, ctx), sh = shopRec(), bud = S.profile.budget, over = L.total > bud + 0.005, rk = NET.ok ? curKey() : '', em = effMap();
   let h = `<h1 class="ptitle">Списък за пазаруване</h1>${sendBar()}
   <section class="tot"><div class="row">${svg('cart')}<div class="tt"><b>Обща стойност:</b><small>(цени от ${esc(STORE_LBL[S.profile.store] || S.profile.store)}${sh && window.KZPS && window.KZPS.towns[S.profile.town] ? ', ' + esc(window.KZPS.towns[S.profile.town][0]) : ''})</small></div><span class="sum">${eur(L.total)}</span></div><div class="ok${over ? ' bad' : ''}">${svg(over ? 'alert' : 'check')}${over ? 'Над бюджета с ' + eur(L.total - bud) : 'В рамките на бюджета: ' + eur(bud)}</div></section>${sh || S.profile.sid ? '' : '<div class="warn">Избери своя град и магазин, за да видиш реалните цени в него.<div class="acts"><button class="btn sm" data-act="shopset">Избери магазин</button></div></div>'}<div class="cats two">`;
+  const allDone = L.lines.length && L.lines.every(l => S.checked[l.id]);
+  if (!L.lines.length) h += `<div class="empty">${svg('basket')}<b>Списъкът е празен</b><p>Всичко за седмицата го имате вкъщи. Ако нещо е свършило, махни отметката „вкъщи“ от „Продукти“.</p></div>`;
+  else if (allDone) h += `<div class="empty ok">${svg('check')}<b>Всичко е купено</b><p>Приятно готвене! Сборът по-горе остава, за да сравняваш с бюджета.</p></div>`;
   let first = true;
   for (const [c, cn] of LCATS) {
     const ls = L.lines.filter(l => ING[l.id].cat === c).sort((a, b) => ING[a.id].name.localeCompare(ING[b.id].name, 'bg'));
@@ -1170,9 +1223,11 @@ function itemsView() {
   <div class="ifield">${svg('search')}<input id="flt" class="inp" type="search" placeholder="Търси продукт (напр. сирене, ориз...)" value="${esc(UI.filter)}" aria-label="Търси продукт" style="border-radius:999px"></div>
   <div class="days" role="group" aria-label="Категория">${ICAT.map(([c, n]) => `<button class="chip sm fill${(UI.icat || '') === c ? ' on' : ''}" data-act="icat" data-v="${c}" aria-pressed="${(UI.icat || '') === c}" style="flex:none">${n}</button>`).join('')}</div>
   <p class="note" style="margin-top:-4px">Цени за ${esc(P.store)}${P.sid ? ' (местен магазин)' : sh ? ', ' + esc(shopName(P.store, sh[0])) : ' (средни, не е избран обект)'} · <button class="lnk" data-act="shopset" style="padding:0">смени</button></p><div class="pgrid">`;
+  let shown = 0;
   for (const [c] of CATS) {
     if (UI.icat && UI.icat !== c) continue;
     for (const a of ING_RAW.filter(a => a[10] === c && (!f || a[1].toLowerCase().includes(f)))) {
+      shown++;
       const id = a[0], g = ING[id], o = pm[id], e = em[id], has = P.pantry.includes(id), p = e ? e.p : g.price;
       const src = e && e.k === 3 ? '<span class="bad">отчетена от ' + e.cn + ' клиенти</span>' : e && e.k === 4 ? 'цена от магазина, ' + dmy(e.d) : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта' : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
       h += `<article class="pcard">${PROD_IMG.has(id) ? `<span class="pimg im"><img src="img/prod/${id}.webp" alt="${esc(ingName(id))}" width="86" height="86" loading="lazy" decoding="async"></span>` : `<span class="pimg" aria-hidden="true">${svg(CAT_IC[c])}</span>`}
@@ -1180,6 +1235,7 @@ function itemsView() {
       <div class="pside"><span class="pbtn" style="cursor:default">${eur(p)}</span><button class="home${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}" aria-label="Имам ${esc(ingName(id))} вкъщи" title="${has ? 'Имам го вкъщи' : 'Нямам го вкъщи'}">${svg('home')}</button></div></article>`;
     }
   }
+  if (!shown) h += `<div class="empty">${svg('search')}<b>Няма такъв продукт</b><p>${f ? 'Няма продукт, който съдържа „' + esc(UI.filter.trim()) + '“. Опитай с друга дума.' : 'В тази категория няма продукти.'}</p></div>`;
   return h + `</div><p class="fine">Цените са от „Колко струва“ (КЗП), редовната цена на рафта без промоции. Видиш ли на рафта друга цена, отбележи го в списъка за пазаруване: щом поне трима отчетат подобна цена, тя се сменя за всички. С бутона с къщичката отбелязваш, че продуктът го имаш вкъщи и няма да влиза в списъка.</p>`;
 }
 
@@ -1214,7 +1270,7 @@ function setView() {
   ${NET.admin ? row('adm', 'shield', 'Магазини за одобрение' + (NET.shops.some(x => x.status === 'pending') ? ` <i class="cnt">${NET.shops.filter(x => x.status === 'pending').length}</i>` : ''), admPanel()) : ''}
   ${row('fav', 'heart', 'Любими рецепти', `<p class="note">${favs.length ? esc(favs.join(' · ')) : 'Още нямаш любими. Натисни „Любима“ на рецепта.'}</p><p class="note">${Object.keys(S.rating).length} оценени рецепти. Любимите и оценките влияят на следващите менюта.</p>`, ' heart')}
   <button class="mi" data-act="logout">${svg('logout')}<span>Изход</span></button>
-  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги: профила, плана, любимите и твоите цени.<div class="acts"><button class="btn danger sm" data-act="resetyes">Изтрий всичко</button><button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
+  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги: профила, плана, любимите и твоите цени.<div class="acts">${holdBtn()}<button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
   </div>`;
 }
 
@@ -1303,7 +1359,7 @@ function shopSetView() {
   return `<h1 class="ptitle">Магазин</h1><section class="card" style="display:flex;flex-direction:column;gap:8px"><p class="note" style="margin:0">Статус: <b>${ST_LBL[x.status]}</b></p>${shopForm(x)}<p class="note" style="margin:0">Промяна на името, града или адреса праща магазина пак за одобрение.</p><div class="acts"><button class="btn sm" data-act="shopsave">Запази</button></div></section>
   <div class="srows">${srow('ad', 'coins', 'Реклама в ' + BRAND, adShopPanel())}${srow('acc', 'lock', 'Акаунт и сигурност', accPanel())}
   <button class="mi" data-act="logout">${svg('logout')}<span>Изход</span></button>
-  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги, заедно с магазина и цените му.<div class="acts"><button class="btn danger sm" data-act="resetyes">Изтрий всичко</button><button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}</div>`;
+  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги, заедно с магазина и цените му.<div class="acts">${holdBtn()}<button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}</div>`;
 }
 function shopAppView() {
   const tabs = [['sp', 'Цени', 'bag'], ['sr', 'Сигнали', 'alert'], ['ss', 'Магазин', 'store']];
@@ -1325,7 +1381,7 @@ const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Ос
 function sheetView() {
   const it = S.plan.items[UI.open]; if (!it) return '';
   const r = REC[it.rid], ctx = ctxNow(), pc = portionCost(r, ctx), rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
-  const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
+  const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
   const body = tab === 'r' ? `<h3>Необходими продукти <span class="n">(${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>
   <h3>Начин на приготвяне</h3><ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>`
     : `<dl class="dl card"><dt>Калории</dt><dd>${kc(r.n.kcal)}</dd><dt>Протеини</dt><dd>${r.n.p} г</dd><dt>Въглехидрати</dt><dd>${r.n.c} г</dd><dt>Мазнини</dt><dd>${r.n.f} г</dd><dt>Време</dt><dd>${r.min} мин</dd><dt>Уреди</dt><dd>${r.ap.map(a => esc(APP_NAME[a] || a)).join(', ')}</dd></dl><p class="note">Стойностите са на порция за един човек, ориентировъчно.</p><p class="note">${fl.length ? 'Съдържа: ' + fl.join(', ') + '. ' : ''}Проверявай етикетите на продуктите.${r.rare.length ? ' По-специфични продукти: ' + r.rare.map(i => ING[i].name.toLowerCase()).join(', ') + '.' : ''}</p>`;
@@ -1377,12 +1433,19 @@ function memberSetView() {
   <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>Ти си: ${esc(m.name || relName(m.rel))}</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${esc(P.store)}</p></div></section>
   ${hint('people', 'Менюто и списъкът са общи. Главният в семейството ги променя, а ти можеш да предложиш смяна или да отбележиш, че си сготвил ястие.')}
   <div class="srows">${row('me', 'user', 'Аз в семейството', me)}${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
-  <button class="mi" data-act="fleave" aria-expanded="${!!UI.fleave}">${svg('people')}<span>Напусни семейството</span>${chev()}</button>${UI.fleave ? `<div class="mpanel"><div class="warn">Вече няма да виждаш менюто и списъка на семейството. Можеш да се върнеш пак с линка.<div class="acts"><button class="btn danger sm" data-act="fleaveyes">Напусни</button><button class="btn ghost sm" data-act="fleaveno">Отказ</button></div></div></div>` : ''}
+  <button class="mi" data-act="fleave" aria-expanded="${!!UI.fleave}">${svg('people')}<span>Напусни семейството</span>${chev()}</button>${UI.fleave ? `<div class="mpanel"><div class="warn">Вече няма да виждаш менюто и списъка на семейството. Можеш да се върнеш пак с кода на семейството.<div class="acts"><button class="btn danger sm" data-act="fleaveyes">Напусни</button><button class="btn ghost sm" data-act="fleaveno">Отказ</button></div></div></div>` : ''}
   <button class="mi" data-act="logout">${svg('logout')}<span>Изход</span></button>
-  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги и те маха от семейството.<div class="acts"><button class="btn danger sm" data-act="resetyes">Изтрий всичко</button><button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
+  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги и те маха от семейството.<div class="acts">${holdBtn()}<button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
   </div>`;
 }
 const loadingView = t => `<main class="auth"><div class="hero">${brand()}</div><p class="sub" style="text-align:center">${t}</p></main>`;
+let LASTV = '', LASTO = null;
+function viewAnim() {
+  const k = [USER ? 1 : 0, UI.auth, UI.wizard ? 'w' + UI.step : '', UI.tab, UI.gen ? 'g' : '', UI.join ? 'j' : '', FAM.mine ? 'm' : ''].join('|');
+  if (k !== LASTV) { LASTV = k; const m = document.querySelector('main'); if (m && !REDUCE()) m.classList.add('vin'); }
+  if (UI.open != null && LASTO == null) { const sh = document.querySelector('.sheet'); if (sh && !REDUCE()) sh.classList.add('sin'); }
+  LASTO = UI.open;
+}
 function render() {
   const app = $('#app');
   if (!AUTH_READY) { app.innerHTML = loadingView('Зареждам…'); return; }
@@ -1395,6 +1458,7 @@ function render() {
   else { netSync(); if (!S.plan) newPlan(false); app.innerHTML = appView() + (UI.adw ? adWeekView() : ''); }
   document.body.classList.toggle('lock', UI.open != null || !!UI.drawer || !!UI.adw);
   promoSeen();
+  viewAnim();
 }
 
 // ---------- събития ----------
@@ -1424,7 +1488,7 @@ document.addEventListener('click', e => {
       const row = { title, body: (F.body || '').trim().slice(0, 140), town: (F.town || '').trim().slice(0, 80), url, phone, shop_id: sh ? sh.id : null, places, starts: F.starts, ends: F.ends };
       UI.pbusy = true; render();
       (async () => { const r = await sbq(F.id ? SB.from('promos').update(row).eq('id', F.id) : SB.from('promos').insert(row)); UI.pbusy = false;
-        if (!r || r.error) { toast('Не успях да запазя: ' + (r && r.error && r.error.message || '')); render(); return; }
+        if (!r || r.error) { toast('Не успях да запазя рекламата. Провери полетата и опитай пак.'); render(); return; }
         if (F.req) await sbq(SB.from('promo_requests').update({ status: 'done' }).eq('id', F.req));
         UI.pform = null; await promoLoad(); render(); toast(F.id ? 'Рекламата е променена' : 'Рекламата е пусната'); })(); return; }
     case 'ponoff': { const p = PROMO.list.find(x => x.id === v); if (!p) break; (async () => { const r = await sbq(SB.from('promos').update({ active: !p.active }).eq('id', v)); if (!r || r.error) { toast('Не успях'); return; } await promoLoad(); render(); toast(p.active ? 'Рекламата е спряна' : 'Рекламата е пусната'); })(); return; }
@@ -1512,7 +1576,7 @@ document.addEventListener('click', e => {
     case 'wnext': UI.step++; window.scrollTo(0, 0); break;
     case 'wback': UI.step--; window.scrollTo(0, 0); break;
     case 'wcancel': UI.wizard = false; UI.draft = null; UI.step = 0; break;
-    case 'gen': d.budget = Math.max(10, +d.budget || 10); S.profile = Object.assign({ store: 'Lidl' }, S.profile, d); UI.wizard = false; UI.draft = null; UI.step = 0; UI.tab = 'plan'; { const had = !!S.plan && !!S.plan.items; newPlan(had); if (had) promoWeek(); } window.scrollTo(0, 0); break;
+    case 'gen': if (UI.gen) return; d.budget = Math.max(10, +d.budget || 10); S.profile = Object.assign({ store: 'Lidl' }, S.profile, d); UI.wizard = true; startGen(true); return;
     case 'auth': UI.auth = v; UI.authMsg = ''; if (b.dataset.k) UI.akind = b.dataset.k; break;
     case 'akind': UI.akind = v; break;
     case 'logout': (async () => { await SB.auth.signOut(); })(); return;
@@ -1542,17 +1606,17 @@ document.addEventListener('click', e => {
     case 'rate': S.rating[v] = S.rating[v] === +b.dataset.n ? 0 : +b.dataset.n; if (!S.rating[v]) delete S.rating[v]; save(); break;
     case 'newweek': UI.confirmNew = true; break;
     case 'newno': UI.confirmNew = false; break;
-    case 'newyes': UI.confirmNew = false; newPlan(true); promoWeek(); window.scrollTo(0, 0); break;
+    case 'newyes': startGen(false); return;
     case 'chk': S.checked[v] ? delete S.checked[v] : (S.checked[v] = 1); if (UI.rep === v) UI.rep = null; save(); break;
     case 'rep': UI.rep = v || null; render(); if (v) { const n = $('#repv'); if (n) { n.focus(); n.select(); } } return;
     case 'shopsave': { const name = ($('#sname') || {}).value || '', town = ($('#stown') || {}).value || '', address = ($('#saddr') || {}).value || '';
       if (name.trim().length < 2 || town.trim().length < 2) { toast('Попълни името и населеното място'); return; }
       if (PL && !Object.keys(PL).some(c => townKey(plLabel(c)) === townKey(town))) { toast('Избери населеното място от списъка'); return; }
       const row = { name: name.trim().slice(0, 40), town: town.trim().slice(0, 40), address: address.trim().slice(0, 80) };
-      (async () => { const r = await sbq(NET.my ? SB.from('shops').update(row).eq('id', NET.my.id) : SB.from('shops').insert(row)); if (!r || r.error) { toast('Не успях да запазя: ' + (r && r.error && r.error.message || '')); return; } await netLoad(); toast(NET.my && NET.my.status === 'pending' ? 'Изпратено за одобрение' : 'Запазено'); })(); return; }
+      (async () => { const r = await sbq(NET.my ? SB.from('shops').update(row).eq('id', NET.my.id) : SB.from('shops').insert(row)); if (!r || r.error) { toast('Не успях да запазя. Провери името (2 до 40 знака), населеното място и адреса.'); return; } await netLoad(); toast(NET.my && NET.my.status === 'pending' ? 'Изпратено за одобрение' : 'Запазено'); })(); return; }
     case 'sacc': setShopPrice(v, +b.dataset.p); return;
     case 'sok': if (NET.mine[v]) setShopPrice(v, NET.mine[v].p); return;
-    case 'adm': (async () => { const r = await sbq(SB.rpc('admin_set_shop', { p_id: v, p_status: b.dataset.s })); if (!r || r.error) { toast('Не успях: ' + (r && r.error && r.error.message || '')); return; } await netLoad(); toast(b.dataset.s === 'ok' ? 'Магазинът е одобрен' : 'Готово'); })(); return;
+    case 'adm': (async () => { const r = await sbq(SB.rpc('admin_set_shop', { p_id: v, p_status: b.dataset.s })); if (!r || r.error) { toast('Не успях. Опитай пак.'); return; } await netLoad(); toast(b.dataset.s === 'ok' ? 'Магазинът е одобрен' : 'Готово'); })(); return;
     case 'copy': copyList(); return;
     case 'town': setTown(v); return;
     case 'near': setTown(v, true); return;
@@ -1564,7 +1628,7 @@ document.addEventListener('click', e => {
     case 'reset': UI.confirmReset = !UI.confirmReset; UI.sopen = null; break;
     case 'resetno': UI.confirmReset = false; break;
     case 'export': { const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), email: USER ? USER.email : null, data: FAM.mine ? { family_member: { rel: FAM.mine.rel, name: FAM.mine.name, allergies: FAM.mine.av }, requests: FAM.reqs } : S }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = 'fullweek-moite-danni.json'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('Файлът е изтеглен'); return; }
-    case 'resetyes': (async () => { try { await SB.rpc('delete_own_account'); } catch (e) {} try { localStorage.removeItem(cacheKey()); } catch (e) {} await SB.auth.signOut(); toast('Акаунтът е изтрит'); })(); return;
+    case 'resetyes': doDelete(); return;
   }
   const y = window.scrollY, sh = document.querySelector('.sheet-in'), sy = sh ? sh.scrollTop : 0;
   render();

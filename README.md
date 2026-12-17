@@ -23,6 +23,7 @@
    - После по същия начин `supabase/shops.sql`. За да одобряваш магазини, пусни и реда за администратор от началото на този файл, със своя имейл.
    - Накрая `supabase/hardening.sql`.
    - И `supabase/family.sql` за общото семейство.
+   - И `supabase/cleanup.sql`: всяка нощ трие старите данни (сигнали над 60 дни, предложения над 30 дни и т.н.).
    - И `supabase/promos.sql` за рекламите на местни магазини (Настройки → Реклами, вижда се само от администратора).
    - Project Settings → API: копирай *Project URL* и *anon / publishable key* в `config.js`.
    - Authentication → URL Configuration: в *Site URL* и *Redirect URLs* сложи адреса на сайта (например `https://ИМЕ.github.io/fullweek/`). Нужно е за писмата за потвърждение и за нова парола.

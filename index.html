@@ -338,6 +338,46 @@ h3 .n{font-family:var(--font-ui);font-weight:400;font-size:.92rem}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){#toast,.chev .ic{transition:none}}
+/* Плавни преходи и ясни бутони */
+.btn,.chip,.dp,.tab,.mi,.stile,.ab,.li,.cath,.rb,.near{transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .1s}
+.btn:active:not([disabled]),.chip:active,.dp:active,.ab:active,.stile:active,.rb:active{transform:scale(.97)}
+.btn[disabled]{opacity:.6;cursor:not-allowed;box-shadow:none}
+.btn.danger:hover{background:#B3261E}
+@keyframes fwIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.vin>*{animation:fwIn .28s cubic-bezier(.2,.7,.2,1) both}
+.vin>*:nth-child(2){animation-delay:.03s}.vin>*:nth-child(3){animation-delay:.06s}.vin>*:nth-child(4){animation-delay:.09s}.vin>*:nth-child(n+5){animation-delay:.12s}
+.vin .meal{animation:fwIn .3s cubic-bezier(.2,.7,.2,1) both}.vin .meal:nth-child(2){animation-delay:.06s}.vin .meal:nth-child(3){animation-delay:.12s}.vin .meal:nth-child(4){animation-delay:.18s}
+@keyframes sheetIn{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.sheet.sin .sheet-in{animation:sheetIn .26s cubic-bezier(.2,.7,.2,1) both}
+/* Скелет при генериране */
+@keyframes shim{0%{background-position:100% 0}100%{background-position:0 0}}
+.sk{background:linear-gradient(90deg,#EEE7DA 25%,#F8F3EA 40%,#EEE7DA 60%);background-size:300% 100%;animation:shim 1.2s ease-in-out infinite;border-radius:8px}
+.meal.skel{pointer-events:none}
+.skel .sk-slot{grid-area:slot;width:76px;height:14px;margin:2px 0 4px}
+.skel .sk-ph{grid-area:ph;width:118px;height:96px;border-radius:12px}
+.skel .mbody{grid-area:body;display:flex;flex-direction:column;gap:9px;padding-top:4px}
+.skel .sk-t{height:18px;width:82%}.skel .sk-l{height:12px;width:58%}.skel .sk-l.s{width:38%}
+/* Бутонът „Генерирай седмица“ като лента за напредък */
+.genbtn{position:relative;overflow:hidden;width:100%;background:#7DAF80}
+.genbtn[disabled],.genbtn[disabled]:hover{opacity:1;color:#fff;background:#7DAF80;cursor:progress;box-shadow:0 2px 6px rgba(46,125,50,.28)}
+.genbtn .gfill{position:absolute;inset:0;background:var(--accent-d);transform-origin:left center;transform:scaleX(0);animation:gfill 1.1s cubic-bezier(.35,.6,.3,1) forwards}
+.genbtn.ok .gfill{animation:none;transform:scaleX(1)}
+.genbtn span{position:relative;display:inline-flex;align-items:center;gap:8px;color:#fff}.genbtn .ic{color:#fff}
+.genbtn.ok .ic{animation:pop .4s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes gfill{to{transform:scaleX(1)}}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+/* Задържане за изтриване */
+.holdbtn{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.holdbtn i{position:absolute;inset:0;background:rgba(0,0,0,.3);transform-origin:left center;transform:scaleX(0);transition:transform .25s ease-out}
+.holdbtn.holding i{transform:scaleX(1);transition:transform 2s linear}
+.holdbtn span{position:relative}
+/* Празни състояния */
+.empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:22px 18px;color:var(--muted)}
+.empty>.ic{width:36px;height:36px;color:var(--accent)}
+.empty b{color:var(--ink);font-size:1.05rem}.empty p{margin:0;font-size:.92rem;max-width:36ch}
+.empty.ok{border-style:solid;background:var(--soft)}
+@media (prefers-reduced-motion:reduce){.vin>*,.vin .meal,.sheet.sin .sheet-in,.genbtn .ic{animation:none}.sk{animation:none}.genbtn .gfill{animation-duration:.15s}.holdbtn.holding i{transition:none;transform:scaleX(.5)}.btn,.chip,.dp,.tab,.mi,.stile,.ab{transition:none}}
+
 @media (max-width:999px){
   .side.open{display:flex;position:fixed;inset:0 auto 0 0;width:min(290px,84vw);z-index:50;flex-direction:column;gap:6px;background:linear-gradient(180deg,#2E7D32,#1B5E20);color:#fff;padding:22px 14px;overflow-y:auto}
   .scrim.open{display:block;position:fixed;inset:0;background:rgba(20,30,20,.45);z-index:45}
