@@ -2,14 +2,27 @@
 -- Пусни този файл веднъж в Supabase след schema.sql: SQL Editor → New query → постави → Run.
 -- Може да се пуска повече от веднъж.
 
--- Кодът (линкът) на семейството. Пази се отделно и се чете само през функцията family_code.
+-- Кодът на семейството: 6 знака без объркващите (няма O/0, I/1, L). Чете се само през функцията family_code.
 create table if not exists public.family_codes (
   owner      uuid primary key references auth.users (id) on delete cascade,
-  code       text not null unique check (code ~ '^[0-9a-f]{32}$'),
+  code       text not null unique,
   created_at timestamptz not null default now()
 );
+alter table public.family_codes drop constraint if exists family_codes_code_check;
+alter table public.family_codes drop constraint if exists family_codes_code_fmt;
+delete from public.family_codes where code !~ '^[A-HJKMNP-Z2-9]{6}$';
+alter table public.family_codes add constraint family_codes_code_fmt check (code ~ '^[A-HJKMNP-Z2-9]{6}$');
 alter table public.family_codes enable row level security;
 revoke all on public.family_codes from public, anon, authenticated;
+
+-- Грешните опити за код: до 10 на час на човек, за да не може кодът да се налучка.
+create table if not exists public.family_join_tries (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  at      timestamptz not null default now()
+);
+create index if not exists family_join_tries_user on public.family_join_tries (user_id, at);
+alter table public.family_join_tries enable row level security;
+revoke all on public.family_join_tries from public, anon, authenticated;
 
 -- Присъединените членове: кой е, в чие семейство и какво не яде (въвежда го самият човек).
 create table if not exists public.family_members (
@@ -23,6 +36,11 @@ create table if not exists public.family_members (
   check (user_id <> owner)
 );
 create index if not exists family_members_owner on public.family_members (owner);
+-- Новият член чака главния да го приеме. Дотогава не вижда нищо от семейството.
+alter table public.family_members add column if not exists status text not null default 'ok';
+alter table public.family_members alter column status set default 'pending';
+alter table public.family_members drop constraint if exists family_members_status_check;
+alter table public.family_members add constraint family_members_status_check check (status in ('pending', 'ok'));
 alter table public.family_members enable row level security;
 revoke all on public.family_members from public, anon, authenticated;
 grant select, delete on public.family_members to authenticated;
@@ -42,7 +60,7 @@ create policy "family: delete" on public.family_members for delete using (user_i
 drop policy if exists "family: read owner profile"   on public.profiles;
 drop policy if exists "family: update owner profile" on public.profiles;
 create policy "family: read owner profile" on public.profiles for select
-  using (exists (select 1 from public.family_members m where m.user_id = auth.uid() and m.owner = profiles.user_id));
+  using (exists (select 1 from public.family_members m where m.user_id = auth.uid() and m.owner = profiles.user_id and m.status = 'ok'));
 
 -- Предложения от членовете: смяна на ястие или „аз го сготвих“. Главният в семейството одобрява или отказва.
 create table if not exists public.family_requests (
@@ -75,7 +93,7 @@ create policy "requests: read"   on public.family_requests for select using (use
 -- Предлага само член на същото семейство и само от свое име.
 create policy "requests: insert" on public.family_requests for insert with check (
   user_id = auth.uid() and status = 'pending'
-  and exists (select 1 from public.family_members m where m.user_id = auth.uid() and m.owner = family_requests.owner));
+  and exists (select 1 from public.family_members m where m.user_id = auth.uid() and m.owner = family_requests.owner and m.status = 'ok'));
 -- Само главният в семейството одобрява или отказва.
 create policy "requests: decide" on public.family_requests for update using (owner = auth.uid()) with check (owner = auth.uid());
 -- Предложилият може да го оттегли, главният може да го изтрие.
@@ -137,14 +155,58 @@ begin
     select code into c from public.family_codes where owner = auth.uid();
     if c is not null then return c; end if;
   end if;
-  c := replace(gen_random_uuid()::text, '-', '');
+  loop
+    c := '';
+    for i in 1..6 loop
+      c := c || substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + get_byte(decode(md5(gen_random_uuid()::text), 'hex'), 0) % 31, 1);
+    end loop;
+    exit when not exists (select 1 from public.family_codes where code = c);
+  end loop;
   insert into public.family_codes (owner, code) values (auth.uid(), c)
     on conflict (owner) do update set code = excluded.code, created_at = now();
   return c;
 end;
 $$;
 
--- Присъединяване с код. Човекът сам казва кой е и какво не яде.
+-- Проверка на кода преди присъединяване: връща името на семейството и на главния (или null при грешен код).
+create or replace function public.family_peek(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare o uuid; st jsonb; me jsonb;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  delete from public.family_join_tries where at < now() - interval '1 hour';
+  if (select count(*) from public.family_join_tries where user_id = auth.uid()) >= 10 then raise exception 'too many tries'; end if;
+  select owner into o from public.family_codes
+    where code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if o is null then
+    insert into public.family_join_tries (user_id) values (auth.uid());
+    return null;
+  end if;
+  select state into st from public.profiles where user_id = o;
+  select e into me from jsonb_array_elements(coalesce(st #> '{profile,members}', '[]'::jsonb)) e where e ->> 'r' = 'me' limit 1;
+  return jsonb_build_object('family', left(coalesce(st #>> '{profile,family}', ''), 40), 'by', left(coalesce(me ->> 'n', ''), 24));
+end;
+$$;
+
+-- Главният приема чакащ член.
+create or replace function public.family_accept(p_user uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  update public.family_members set status = 'ok' where user_id = p_user and owner = auth.uid() and status = 'pending';
+  if not found then raise exception 'not found'; end if;
+end;
+$$;
+
+-- Присъединяване с код. Човекът сам казва кой е и какво не яде. Грешен код връща null (и се брои като опит).
 create or replace function public.family_join(p_code text, p_rel text, p_name text, p_av text[])
 returns uuid
 language plpgsql
@@ -154,8 +216,14 @@ as $$
 declare o uuid;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
-  select owner into o from public.family_codes where code = lower(btrim(coalesce(p_code, '')));
-  if o is null then raise exception 'bad code'; end if;
+  delete from public.family_join_tries where at < now() - interval '1 hour';
+  if (select count(*) from public.family_join_tries where user_id = auth.uid()) >= 10 then raise exception 'too many tries'; end if;
+  select owner into o from public.family_codes
+    where code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if o is null then
+    insert into public.family_join_tries (user_id) values (auth.uid());
+    return null;
+  end if;
   if o = auth.uid() then raise exception 'own family'; end if;
   if exists (select 1 from public.family_members where user_id = auth.uid()) then raise exception 'already member'; end if;
   if exists (select 1 from public.family_members where owner = auth.uid()) then raise exception 'has family'; end if;
@@ -166,6 +234,10 @@ begin
 end;
 $$;
 
+revoke all on function public.family_peek(text) from public, anon;
+revoke all on function public.family_accept(uuid) from public, anon;
+grant execute on function public.family_peek(text) to authenticated;
+grant execute on function public.family_accept(uuid) to authenticated;
 revoke all on function public.family_code(boolean) from public, anon;
 revoke all on function public.family_join(text, text, text, text[]) from public, anon;
 grant execute on function public.family_code(boolean) to authenticated;
