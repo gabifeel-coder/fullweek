@@ -242,7 +242,7 @@ const appCard = (on, a) => `<button class="appc${on ? ' on' : ''}" data-act="app
 // Членове на семейството: всеки със свои алергии. Менюто изключва алергиите на всички.
 const REL = [['me', 'Аз'], ['sp', 'Съпруг/а'], ['ch', 'Дете'], ['mo', 'Майка'], ['fa', 'Баща'], ['gp', 'Баба/дядо'], ['ot', 'Роднина']];
 const relName = r => (REL.find(x => x[0] === r) || REL[6])[1];
-const avoidOf = pr => { const m = (pr && pr.members) || []; if (!m.length) return (pr && pr.avoid) || []; const s = new Set(pr.avoid || []); m.forEach(x => (x.av || []).forEach(a => s.add(a))); return [...s]; };
+const avoidOf = pr => { const m = ((pr && pr.members) || []).concat((pr && pr.linked) || []); if (!m.length) return (pr && pr.avoid) || []; const s = new Set(pr.avoid || []); m.forEach(x => (x.av || []).forEach(a => s.add(a))); return [...s]; };
 const memName = (x, i, all) => x.n || (relName(x.r) + (all.filter(y => !y.n && y.r === x.r).length > 1 ? ' ' + (all.filter((y, j) => j <= i && !y.n && y.r === x.r).length) : ''));
 const AVOID_OPTS = [['gluten','Глутен'],['lactose','Лактоза'],['nuts','Ядки'],['egg','Яйца'],['soy','Соя'],['sesame','Сусам'],['pork','Свинско'],['beef','Говеждо'],['chicken','Пилешко'],['fish','Риба']];
 
@@ -540,7 +540,7 @@ let S = { customStores: [], profile: null, plan: null, prevIds: [], fav: {}, rat
 let UI = { shut: {}, drawer: false, auth: 'login', authMsg: '', authEmail: '', tab: 'plan', wizard: false, step: 0, draft: null, open: null, confirmNew: false, confirmReset: false, filter: '', toast: '' };
 
 function load() {}
-function save() { S.savedAt = Date.now(); try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) {} pushState(); }
+function save() { if (FAM.mine) return; S.savedAt = Date.now(); try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) {} pushState(); }
 
 // ===== Акаунт: регистрация и вход с имейл и парола (Supabase) =====
 const CFG = window.FW_CONFIG || {};
@@ -548,28 +548,96 @@ const SB = (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase) ? window.
 let USER = null, AUTH_READY = false, SYNC = 'local', syncTimer = null, syncBusy = false, syncAgain = false;
 const NAME = '';
 const freshS = () => ({ customStores: [], profile: null, plan: null, prevIds: [], fav: {}, rating: {}, price: {}, checked: {}, seed: (Date.now() % 100000) + 1 });
-const cacheKey = () => KEY + ':' + (USER ? USER.id : 'anon');
+const cacheKey = () => KEY + ':' + (USER ? USER.id + (FAM.mine ? ':f' : '') : 'anon');
+// ===== Общо семейство: главният прави менюто, останалите го виждат и предлагат промени =====
+const famFresh = () => ({ ok: false, mine: null, list: [], code: '', busy: false, inbox: [], reqs: [] });
+let FAM = famFresh();
+const stateOwner = () => FAM.mine ? FAM.mine.owner : USER.id;
+const JOIN_KEY = 'fw-join';
+const pendingJoin = () => { try { return localStorage.getItem(JOIN_KEY) || ''; } catch (e) { return ''; } };
+const clearJoin = () => { try { localStorage.removeItem(JOIN_KEY); } catch (e) {} };
+(() => { const m = /[?&]join=([0-9a-fA-F]{32})(?:&|$)/.exec(location.search); if (m) { try { localStorage.setItem(JOIN_KEY, m[1].toLowerCase()); } catch (e) {} history.replaceState(null, '', location.pathname + location.hash); } })();
+const famLink = () => location.origin + location.pathname + '?join=' + FAM.code;
+const linkOf = r => ({ uid: r.user_id, r: r.rel, n: r.name || '', av: (r.av || []).filter(a => AVOID_OPTS.some(o => o[0] === a)) });
+const personName = (k, n) => n || (k === 'o' ? (FAM.mine ? 'Главният готвач' : 'Аз') : 'Член на семейството');
+// Хората, които могат да сготвят: главният, присъединените и добавените ръчно (например деца без профил).
+const famPeople = () => { const P = S.profile, me = (P.members || []).find(x => x.r === 'me'), out = [{ k: 'o', n: me && me.n ? me.n : '' }];
+  (P.linked || []).forEach(x => out.push({ k: x.uid, n: x.n || relName(x.r) }));
+  const m = P.members || []; m.forEach((x, i) => { if (x.r !== 'me') out.push({ k: 'm' + i, n: memName(x, i, m) }); }); return out; };
+// Присъединените членове влизат в профила на главния: брой хора и алергии. Ястията, които някой не може да яде, се сменят.
+function setLinked(next) {
+  const P = S.profile; if (!P) return 0;
+  const prev = P.linked || [];
+  if (JSON.stringify(prev) === JSON.stringify(next)) return 0;
+  if (!P.members || !P.members.length) P.members = defMembers(P);
+  for (const x of next) if (!prev.some(p => p.uid === x.uid)) { const k = P.members.findIndex(m => m.r === x.r && m.r !== 'me' && !m.n && !(m.av || []).length); if (k >= 0) P.members.splice(k, 1); }
+  P.linked = next; syncCounts(P);
+  const n = fixPlan(); save(); return n || 1;
+}
+function fixPlan() {
+  const P = S.profile; if (!S.plan || !S.plan.items) return 0;
+  let n = 0, fail = false;
+  S.plan.items.forEach((it, i) => { const r = REC[it.rid]; if (r && !allowed(r, it.slot, it.day, P)) { if (swapItem(S.plan, i, P, stNow(), ctxNow(), ++S.seed)) { delete S.plan.items[i].ck; n++; } else fail = true; } });
+  if (fail) { newPlan(true); return -1; }
+  return n;
+}
+async function famLoad() {
+  if (!SB || !USER || FAM.mine) return;
+  const [a, b] = await Promise.all([sbq(SB.from('family_members').select('user_id,rel,name,av,joined_at').eq('owner', USER.id)), sbq(SB.from('family_requests').select('id,user_id,kind,day,slot,rid,want,note,status,created_at').eq('owner', USER.id))]);
+  if (!a || a.error) return;
+  FAM.list = (a.data || []).slice().sort((x, y) => String(x.joined_at).localeCompare(String(y.joined_at)));
+  FAM.inbox = b && !b.error ? (b.data || []).filter(r => r.status === 'pending').sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))) : [];
+  const n = setLinked(FAM.list.map(linkOf));
+  if (n > 1 || n < 0) toast(n < 0 ? 'Менюто е направено наново според алергиите в семейството' : 'Сменени ястия според алергиите в семейството: ' + (n - 0));
+  render();
+}
+async function reqLoad() {
+  if (!SB || !USER || !FAM.mine) return;
+  const r = await sbq(SB.from('family_requests').select('id,kind,day,slot,rid,want,note,status,created_at,decided_at').eq('user_id', USER.id));
+  if (r && !r.error) FAM.reqs = (r.data || []).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+}
+// Нови данни от другите в семейството: менюто (за членовете) или членовете и предложенията (за главния).
+async function pullState() {
+  if (!SB || !USER || !FAM.ok || syncBusy || syncTimer || document.hidden || UI.wizard || isShop()) return;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (!FAM.mine) { await famLoad(); return; }
+  const owner = FAM.mine.owner, r = await sbq(SB.from('profiles').select('state, updated_at').eq('user_id', owner).maybeSingle());
+  if (!r || r.error || !FAM.mine || owner !== FAM.mine.owner) return;
+  if (!r.data) { const fm = await sbq(SB.from('family_members').select('user_id').eq('user_id', USER.id).maybeSingle()); if (fm && !fm.error && !fm.data) { toast('Вече не си в семейството'); onLogin(USER); } return; }
+  await reqLoad();
+  const y = window.scrollY;
+  if (r.data.state && JSON.stringify(r.data.state) !== JSON.stringify(S)) { S = Object.assign(freshS(), r.data.state); try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) {} }
+  render(); window.scrollTo(0, y);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullState(); });
+setInterval(() => { if (FAM.mine || FAM.list.length) pullState(); }, 45000);
 async function onLogin(user) {
-  USER = user; S = freshS(); NET = netFresh(); netLoad(); UI.wizard = false; UI.draft = null; UI.step = 0; UI.tab = 'plan';
-  try { const j = localStorage.getItem(cacheKey()); if (j) S = Object.assign(freshS(), JSON.parse(j)); } catch (e) {}
+  USER = user; S = freshS(); NET = netFresh(); FAM = famFresh(); netLoad(); UI.wizard = false; UI.draft = null; UI.step = 0; UI.tab = 'plan';
   SYNC = 'loading'; render();
+  if (USER.user_metadata && USER.user_metadata.kind === 'shop') clearJoin();
+  else { const fm = await sbq(SB.from('family_members').select('user_id,owner,rel,name,av').eq('user_id', USER.id).maybeSingle()); FAM.ok = !!(fm && !fm.error); FAM.mine = FAM.ok && fm.data && typeof fm.data.owner === 'string' ? fm.data : null; }
+  if (FAM.mine && pendingJoin()) { clearJoin(); toast('Вече си в семейство. Ако искаш друго, първо излез от това в Настройки.'); }
+  try { const j = localStorage.getItem(cacheKey()); if (j) S = Object.assign(freshS(), JSON.parse(j)); } catch (e) {}
+  render();
   try {
-    const { data, error } = await SB.from('profiles').select('state, updated_at').eq('user_id', USER.id).maybeSingle();
+    const { data, error } = await SB.from('profiles').select('state, updated_at').eq('user_id', stateOwner()).maybeSingle();
     if (error) throw error;
     const remoteT = data ? new Date(data.updated_at).getTime() : 0;
     if (data && data.state && remoteT >= (S.savedAt || 0)) { S = Object.assign(freshS(), data.state); try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) {} }
-    else if (S.profile) pushState(true);
+    else if (S.profile && !FAM.mine) pushState(true);
     SYNC = 'cloud';
   } catch (e) { SYNC = 'error'; }
   render();
+  if (FAM.mine) { await reqLoad(); render(); } else if (FAM.ok) famLoad();
 }
-function onLogout() { USER = null; S = freshS(); NET = netFresh(); UI = { shut: {}, tab: 'plan', wizard: false, step: 0, draft: null, open: null, confirmNew: false, confirmReset: false, filter: '', toast: '', auth: 'login' }; render(); }
+function onLogout() { USER = null; S = freshS(); NET = netFresh(); FAM = famFresh(); UI = { shut: {}, tab: 'plan', wizard: false, step: 0, draft: null, open: null, confirmNew: false, confirmReset: false, filter: '', toast: '', auth: 'login' }; render(); }
 function pushState(now) {
-  if (!SB || !USER) return;
+  if (!SB || !USER || FAM.mine) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
     if (syncBusy) { syncAgain = true; return; }
     syncBusy = true;
+    syncTimer = null;
     try { const { error } = await SB.from('profiles').upsert({ user_id: USER.id, state: S, updated_at: new Date(S.savedAt || Date.now()).toISOString() }); if (error) throw error; SYNC = 'cloud'; }
     catch (e) { SYNC = 'error'; }
     syncBusy = false;
@@ -595,7 +663,8 @@ function authView() {
   const pass = m !== 'forgot' ? `<div class="ifield">${svg('lock')}<input id="apass" class="inp" type="password" minlength="8" placeholder="${m === 'reset' ? 'Нова парола' : 'Парола'}" aria-label="${m === 'reset' ? 'Нова парола' : 'Парола'}" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" required style="padding-right:48px"><button type="button" class="eye" data-act="eye" aria-label="Покажи паролата">${svg('eye')}</button></div>${m !== 'login' ? '<p class="note" style="margin-top:-6px">Поне 8 знака.</p>' : ''}` : '';
   const btn = { login: 'Влез', signup: 'Създай профил', forgot: 'Изпрати линк', reset: 'Запази паролата' }[m];
   const links = m === 'login' ? `<button type="button" class="btn alt" data-act="auth" data-v="signup">Нямам профил: регистрация</button><button type="button" class="lnk" data-act="auth" data-v="forgot">Забравена парола?</button><button type="button" class="lnk" data-act="auth" data-v="signup" data-k="s">Имаш магазин? Регистрирай го</button>` : m === 'reset' ? '' : `<button type="button" class="btn alt" data-act="auth" data-v="login">Имам профил: вход</button>`;
-  return `<div class="authbg" aria-hidden="true"><i></i><b></b></div><main class="auth">${hero}${head ? `<h1>${head}</h1>` : ''}${m === 'forgot' ? '<p class="note" style="text-align:center;margin:0">Ще ти изпратим линк за нова парола.</p>' : ''}${m === 'signup' ? `<div class="seg akind" role="radiogroup" aria-label="Вид профил"><button type="button" role="radio" class="${UI.akind !== 's' ? 'on' : ''}" aria-checked="${UI.akind !== 's'}" data-act="akind" data-v="c">За семейство</button><button type="button" role="radio" class="${UI.akind === 's' ? 'on' : ''}" aria-checked="${UI.akind === 's'}" data-act="akind" data-v="s">За магазин</button></div>${UI.akind === 's' ? '<p class="note" style="text-align:center;margin:0">Въвеждаш цените на своя магазин. Клиентите от града ти могат да го изберат, след като го одобрим.</p>' : ''}` : ''}<form id="authform" novalidate>${email}${pass}${msg}<button class="btn" type="submit"${UI.authBusy ? ' disabled' : ''}>${UI.authBusy ? 'Момент…' : btn}</button></form>
+  const inv = pendingJoin() && m !== 'reset' ? hint('people', 'Имаш покана за семейство. Влез или си направи профил, за да се присъединиш.') : '';
+  return `<div class="authbg" aria-hidden="true"><i></i><b></b></div><main class="auth">${hero}${inv}${head ? `<h1>${head}</h1>` : ''}${m === 'forgot' ? '<p class="note" style="text-align:center;margin:0">Ще ти изпратим линк за нова парола.</p>' : ''}${m === 'signup' ? `<div class="seg akind" role="radiogroup" aria-label="Вид профил"><button type="button" role="radio" class="${UI.akind !== 's' ? 'on' : ''}" aria-checked="${UI.akind !== 's'}" data-act="akind" data-v="c">За семейство</button><button type="button" role="radio" class="${UI.akind === 's' ? 'on' : ''}" aria-checked="${UI.akind === 's'}" data-act="akind" data-v="s">За магазин</button></div>${UI.akind === 's' ? '<p class="note" style="text-align:center;margin:0">Въвеждаш цените на своя магазин. Клиентите от града ти могат да го изберат, след като го одобрим.</p>' : ''}` : ''}<form id="authform" novalidate>${email}${pass}${msg}<button class="btn" type="submit"${UI.authBusy ? ' disabled' : ''}>${UI.authBusy ? 'Момент…' : btn}</button></form>
   <div class="links">${links}</div>${m === 'signup' ? '<p class="fine" style="text-align:center">Със създаването на профил приемаш <a href="terms.html" target="_blank">Условията за ползване</a> и потвърждаваш, че си прочел <a href="privacy.html" target="_blank">Политиката за поверителност</a>.</p>' : ''}<p class="legal"><a href="privacy.html">Поверителност</a> · <a href="terms.html">Условия</a></p></main>`;
 }
 async function authSubmit() {
@@ -744,6 +813,7 @@ function newPlan(keepPrev) {
   if (keepPrev && S.plan) S.prevIds = S.plan.items.map(i => i.rid);
   S.seed += 1;
   S.plan = generate(S.profile, stNow(), ctxNow(), S.seed);
+  S.plan.ad = S.profile.adults; S.plan.ch = S.profile.children;
   S.checked = {};
   save();
 }
@@ -879,6 +949,8 @@ function planView() {
   <div class="mhide">${meterView(total, bud)}</div>`;
   if (over) h += `<div class="warn">Над бюджета с ${eur(total - bud)}. Не намерих по-евтини рецепти при твоите ограничения. Увеличи бюджета или разхлаби филтрите.</div>`;
   if (missing > 0) h += `<div class="warn">За ${missing} хранения няма рецепта, която да отговаря на всички твои ограничения. Разхлаби филтър, за да се запълнят.</div>`;
+  if (S.plan.ad != null && (S.plan.ad !== P.adults || S.plan.ch !== P.children)) h += hint('people', `Семейството вече е ${P.adults} възрастни и ${P.children} деца, а менюто е правено за ${S.plan.ad} и ${S.plan.ch}. ${FAM.mine ? 'Главният в семейството може да го обнови.' : '<div class="acts"><button class="btn sm" data-act="newyes">Обнови менюто</button></div>'}`);
+  h += inboxView() + myReqView();
   h += `<div class="days" role="tablist" aria-label="Ден от седмицата">${DAYS.map((n, i) => `<button class="dp${i === d ? ' on' : ''}" data-act="day" data-v="${i}" role="tab" aria-selected="${i === d}" aria-label="${n}"><span class="s">${DSHORT[i]}</span><span class="l">${n}</span></button>`).join('')}</div><h2 class="dayh">${DAYS[d]}</h2><div class="meals">`;
   for (const T of ['b', 'l', 'd', 's']) {
     if (!slotsOf(P).includes(T)) continue;
@@ -886,13 +958,73 @@ function planView() {
     if (idx < 0) { h += `<article class="meal empty"><div class="slot ${T}">${SLOT_NAME[T]}</div>Няма подходяща рецепта при твоите ограничения.</article>`; continue; }
     const it = S.plan.items[idx], r = REC[it.rid], pc = portionCost(r, ctx), fv = !!S.fav[r.id];
     h += `<article class="meal"><div class="slot ${T}">${SLOT_NAME[T]}</div>${recPh(r, T)}<div class="mbody"><button class="mt" data-act="open" data-i="${idx}">${esc(r.title)}</button>
-    <div class="meta">${svg('clock')}${r.min} мин · ${kc(r.n.kcal)}</div><div class="mac">Протеини: ${r.n.p} г · Въглехидрати: ${r.n.c} г · Мазнини: ${r.n.f} г</div></div>
-    <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span>${stp(num1(it.p), 'pm', 'pp', `data-i="${idx}"`, ' sm', 'порциите')}</div>
-    <div class="macts"><button class="ab" data-act="swap" data-i="${idx}" aria-label="Смени ${esc(r.title)}">${svg('swap')}Смени</button><button class="ab fav${fv ? ' on' : ''}" data-act="fav" data-v="${r.id}" aria-pressed="${fv}">${svg('heart', fv)}Любима</button></div></article>`;
+    <div class="meta">${svg('clock')}${r.min} мин · ${kc(r.n.kcal)}</div><div class="mac">Протеини: ${r.n.p} г · Въглехидрати: ${r.n.c} г · Мазнини: ${r.n.f} г</div>${cookedTag(it)}${FAM.mine && myPending(it) ? `<span class="pend">${svg('clock')}Чака одобрение</span>` : ''}</div>
+    <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span>${FAM.mine ? `<span class="note">${num1(it.p)} порции</span>` : stp(num1(it.p), 'pm', 'pp', `data-i="${idx}"`, ' sm', 'порциите')}</div>
+    ${mealActs(idx)}</article>`;
   }
-  h += `</div><div class="foot">${UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">Да, нова седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
+  h += `</div>${kitchenView()}<div class="foot">${FAM.mine ? '' : UI.confirmNew ? `<div class="warn">Това заменя сегашния план. Рецептите от него ще се избягват.<div class="acts"><button class="btn sm" data-act="newyes">Да, нова седмица</button><button class="btn ghost sm" data-act="newno">Не</button></div></div>` : `<button class="btn ghost" data-act="newweek">${svg('swap')}Нова седмица</button>`}
   <div class="src">${svg('info')}<span>Цени от „Колко струва“ (kolkostruva.bg), КЗП${window.KZPS ? ', към ' + window.KZPS.date.split('-').reverse().join('.') : ''}. Информацията за алергените е ориентировъчна.</span></div></div>`;
   return h;
+}
+
+// ===== Кухнята на семейството: предложения, кой е сготвил, значки =====
+const BADGES = [[1, 'Първо ястие'], [5, 'Помощник в кухнята'], [10, 'Готвач'], [25, 'Шеф'], [50, 'Майстор-готвач']];
+const reqWho = uid => { const x = (S.profile.linked || []).find(l => l.uid === uid) || FAM.list.map(linkOf).find(l => l.uid === uid); return x ? (x.n || relName(x.r)) : 'Член на семейството'; };
+const reqWhat = q => { const a = REC[q.rid], b = q.want && REC[q.want]; return q.kind === 'cook' ? `сготви ${esc(a ? a.title : 'ястие')} (${DAYS[q.day].toLowerCase()}, ${SLOT_NAME[q.slot].toLowerCase()})` : `иска смяна: ${esc(a ? a.title : 'ястие')} (${DAYS[q.day].toLowerCase()}, ${SLOT_NAME[q.slot].toLowerCase()})${b ? ' → ' + esc(b.title) : ' → нещо друго'}`; };
+function inboxView() {
+  if (FAM.mine || !FAM.inbox.length) return '';
+  return `<section class="inbox"><h2>${svg('people')}Предложения от семейството <i class="cnt">${FAM.inbox.length}</i></h2>${FAM.inbox.map(q => `<div class="rq"><p><b>${esc(reqWho(q.user_id))}</b> ${reqWhat(q)}</p>${q.note ? `<p class="note">„${esc(q.note)}“</p>` : ''}<div class="acts"><button class="btn sm" data-act="rqok" data-v="${esc(q.id)}">Одобри</button><button class="btn ghost sm" data-act="rqno" data-v="${esc(q.id)}">Откажи</button></div></div>`).join('')}</section>`;
+}
+function myReqView() {
+  if (!FAM.mine || !FAM.reqs.length) return '';
+  const ST = { pending: 'чака одобрение', ok: 'одобрено', no: 'отказано' };
+  return `<section class="inbox mine"><h2>${svg('people')}Твоите предложения</h2>${FAM.reqs.slice(0, 5).map(q => `<div class="rq"><p>${q.kind === 'cook' ? 'Сготвих' : 'Смяна'}: ${esc((REC[q.rid] || {}).title || 'ястие')}${q.kind === 'swap' && q.want && REC[q.want] ? ' → ' + esc(REC[q.want].title) : ''} <span class="rqst ${q.status}">${ST[q.status]}</span></p>${q.status === 'pending' ? `<div class="acts"><button class="btn ghost sm" data-act="rqdel" data-v="${esc(q.id)}">Оттегли</button></div>` : ''}</div>`).join('')}</section>`;
+}
+// Подходящи заместители за ястие: същите правила като при „Смени“ (алергии, уреди, бюджет).
+function altFor(idx) {
+  const P = S.profile, it = S.plan.items[idx], ctx = ctxNow(), cur = listCost(S.plan.items, ctx), cnt = {};
+  S.plan.items.forEach(o => cnt[o.rid] = (cnt[o.rid] || 0) + 1);
+  const out = [];
+  for (const r of Object.values(REC)) {
+    if (r.id === it.rid || !allowed(r, it.slot, it.day, P) || (cnt[r.id] && (it.slot === 'l' || it.slot === 'd'))) continue;
+    const nt = listCost(S.plan.items.map((o, j) => j === idx ? { ...o, rid: r.id } : o), ctx);
+    if (nt <= P.budget + 1e-9 || nt <= cur + 1e-9) out.push([r, nt]);
+  }
+  return out.sort((a, b) => (S.fav[b[0].id] ? 1 : 0) - (S.fav[a[0].id] ? 1 : 0) || a[1] - b[1]).slice(0, 6).map(x => x[0]);
+}
+const myPending = it => FAM.reqs.find(q => q.status === 'pending' && q.day === it.day && q.slot === it.slot && q.rid === it.rid);
+const cookedTag = it => it.ck ? `<span class="cooked">${svg('check')}Сготвено от ${esc(personName(it.ck.k, it.ck.n))}</span>` : '';
+function mealActs(idx, cls = 'macts') {
+  if (cls === 'macts' && UI.open === idx && (UI.rq === idx || UI.cook === idx)) return ''; // формата е в отворената рецепта
+  const it = S.plan.items[idx], r = REC[it.rid], ck = '';
+  if (FAM.mine) {
+    const pq = myPending(it);
+    if (UI.rq === idx) { const d = UI.rqd || {}; const alts = altFor(idx);
+      return `<div class="rqform${cls === 'macts' ? ' macts rqwrap' : ''}"><div class="lbl">С какво да го сменим?</div><div class="chips">${alts.map(a => chip(d.want === a.id, 'rqpick', a.id, a.title)).join('')}${chip(!d.want, 'rqpick', '', 'Каквото и да е друго')}</div><label class="lbl" for="rqnote">Бележка (по желание)</label><input id="rqnote" class="inp" maxlength="80" placeholder="Например: имам контролно, искам нещо бързо" value="${esc(d.note || '')}"><div class="acts"><button class="btn sm" data-act="rqsend" data-i="${idx}"${UI.rqbusy ? ' disabled' : ''}>Изпрати на главния</button><button class="btn ghost sm" data-act="rqx">Отказ</button></div></div>`; }
+    return `<div class="${cls}">${ck}${pq ? `<span class="pend">${svg('clock')}${pq.kind === 'cook' ? 'Сготвено: чака одобрение' : 'Смяната чака одобрение'}</span>` : `<button class="ab" data-act="rqswap" data-i="${idx}" aria-label="Предложи смяна на ${esc(r.title)}">${svg('swap')}Предложи смяна</button>${it.ck ? '' : `<button class="ab" data-act="rqcook" data-i="${idx}">${svg('check')}Аз го сготвих</button>`}`}</div>`;
+  }
+  const fv = !!S.fav[r.id];
+  if (UI.cook === idx) return `<div class="rqform${cls === 'macts' ? ' macts rqwrap' : ''}"><div class="lbl">Кой го сготви?</div><div class="chips">${famPeople().map(p => chip(false, 'cookby', p.k, personName(p.k, p.n))).join('')}</div><div class="acts"><button class="btn ghost sm" data-act="cookx">Отказ</button></div></div>`;
+  if (cls !== 'macts') return `<div class="${cls}">${it.ck ? `<button class="ab on" data-act="uncook" data-i="${idx}">${svg('check')}Сготвено от ${esc(personName(it.ck.k, it.ck.n))}</button>` : `<button class="ab" data-act="cook" data-i="${idx}">${svg('check')}Сготвено</button>`}</div>`;
+  return `<div class="macts"><button class="ab" data-act="swap" data-i="${idx}" aria-label="Смени ${esc(r.title)}">${svg('swap')}Смени</button><button class="ab fav${fv ? ' on' : ''}" data-act="fav" data-v="${r.id}" aria-pressed="${fv}">${svg('heart', fv)}Любима</button>${it.ck ? `<button class="ab on" data-act="uncook" data-i="${idx}" aria-label="Махни отметката">${svg('check')}${esc(personName(it.ck.k, it.ck.n))}</button>` : `<button class="ab" data-act="cook" data-i="${idx}">${svg('check')}Сготвено</button>`}</div>`;
+}
+function markCooked(idx, k, n) {
+  const it = S.plan.items[idx]; if (!it) return;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  it.ck = { k, n, id }; (S.cooked = S.cooked || []).push({ id, d: today(), rid: it.rid, k, n });
+  if (S.cooked.length > 600) S.cooked = S.cooked.slice(-600);
+}
+function kitchenView() {
+  const log = S.cooked || [], month = today().slice(0, 7), by = {};
+  for (const e of log) { const b = by[e.k] || (by[e.k] = { k: e.k, n: e.n, all: 0, mon: 0 }); b.all++; if (e.d.slice(0, 7) === month) b.mon++; if (e.n) b.n = e.n; }
+  const rows = Object.values(by).sort((a, b) => b.mon - a.mon || b.all - a.all);
+  const top = rows.length && rows[0].mon > 0 && !(rows[1] && rows[1].mon === rows[0].mon) ? rows[0].k : null;
+  const many = (S.profile.linked || []).length || (S.profile.members || []).length > 1;
+  if (!rows.length && !many) return '';
+  const body = rows.length ? rows.map((b, i) => { const got = BADGES.filter(x => b.all >= x[0]), nx = BADGES.find(x => b.all < x[0]);
+    return `<div class="kr"><span class="kpos">${i + 1}</span><div class="ktx"><b>${esc(personName(b.k, b.n))}</b>${b.k === top ? '<span class="crown">Готвач на месеца</span>' : ''}<small>${b.mon} ястия този месец · ${b.all} общо${nx ? ' · още ' + (nx[0] - b.all) + ' до „' + nx[1] + '“' : ''}</small><div class="badges">${got.map(x => `<span class="bdg">${esc(x[1])}</span>`).join('')}</div></div></div>`; }).join('')
+    : `<p class="note">${FAM.mine ? 'Сготви нещо от менюто и натисни „Аз го сготвих“. Така събираш значки.' : 'Натискай „Сготвено“ под ястието и избирай кой го е сготвил. Всеки събира значки, а най-активният за месеца става Готвач на месеца.'}</p>`;
+  return `<section class="kitchen"><h2>${svg('flame')}Кухнята на семейството</h2>${body}</section>`;
 }
 
 // ---------- списък ----------
@@ -984,16 +1116,26 @@ function setView() {
 
 const accPanel = () => `<p class="note">Влязъл си като <b>${esc(USER ? USER.email : '')}</b>. ${SYNC === 'cloud' ? 'Профилът е запазен. На всяко устройство влизаш със същия имейл и парола.' : SYNC === 'loading' ? 'Зареждам профила…' : SYNC === 'error' ? 'Не успях да запазя профила на сървъра. Ще опитам пак при следващата промяна.' : ''}</p>${UI.chpw ? `<label class="lbl" for="newpw">Нова парола</label><input id="newpw" class="inp" type="password" minlength="8" autocomplete="new-password"><div class="acts"><button class="btn sm" data-act="chpwsave">Запази</button><button class="btn ghost sm" data-act="chpw">Отказ</button></div>` : ''}<div class="acts">${UI.chpw ? '' : '<button class="btn ghost sm" data-act="chpw">Смени паролата</button>'}<button class="btn ghost sm" data-act="logout">${svg('logout')}Изход</button></div><div class="hr"></div><p class="note">Профилът ти се пази в защитена база данни и е достъпен само с твоя имейл и парола. Не го продаваме и не го изпращаме на магазини.</p><div class="acts"><button class="btn ghost sm" data-act="export">${svg('download')}Изтегли моите данни</button></div><p class="fine"><a href="privacy.html">Политика за поверителност</a> · <a href="terms.html">Условия за ползване</a></p>`;
 // Ако още няма членове, ги създаваме от броя възрастни и деца, за да ги допълни човек.
-const defMembers = P => { const m = [{ r: 'me', n: '', av: [] }]; for (let i = 1; i < P.adults; i++) m.push({ r: i === 1 ? 'sp' : 'ot', n: '', av: [] }); for (let i = 0; i < P.children; i++) m.push({ r: 'ch', n: '', av: [] }); return m; };
+const defMembers = P => { const L = P.linked || [], lc = L.filter(x => x.r === 'ch').length, ad = Math.max(1, P.adults - (L.length - lc)), ch = Math.max(0, P.children - lc); const m = [{ r: 'me', n: '', av: [] }]; for (let i = 1; i < ad; i++) m.push({ r: i === 1 ? 'sp' : 'ot', n: '', av: [] }); for (let i = 0; i < ch; i++) m.push({ r: 'ch', n: '', av: [] }); return m; };
 const ensureMembers = P => { if (!P.members || !P.members.length) P.members = defMembers(P); };
-const syncCounts = P => { const m = P.members || []; if (!m.length) return; P.children = m.filter(x => x.r === 'ch').length; P.adults = Math.max(1, m.length - P.children); };
+const syncCounts = P => { const m = (P.members || []).concat(P.linked || []); if (!m.length) return; P.children = m.filter(x => x.r === 'ch').length; P.adults = Math.max(1, m.length - P.children); };
+const avTxt = av => (av || []).length ? 'без: ' + av.map(k => (AVOID_OPTS.find(o => o[0] === k) || ['', k])[1].toLowerCase()).join(', ') : 'няма алергии';
+const famPanel = () => {
+  if (!FAM.ok) return '';
+  const L = S.profile.linked || [];
+  let h = '<div class="lbl">С профил в сайта</div>';
+  h += L.length ? '<div class="mems">' + L.map(x => `<div class="memc"><span class="mava${x.r === 'ch' ? ' ch' : ''}" aria-hidden="true">${esc(((x.n || relName(x.r))[0] || '?').toUpperCase())}</span><span class="mtx"><b>${esc(x.n || relName(x.r))}</b><small>${x.n ? esc(relName(x.r)) + ' · ' : ''}${avTxt(x.av)}</small></span>${UI.fdel === x.uid ? `<button class="btn danger sm" data-act="fdelyes" data-v="${esc(x.uid)}">Махни</button><button class="btn ghost sm" data-act="fdelno">Отказ</button>` : `<button class="btn ghost sm" data-act="fdel" data-v="${esc(x.uid)}" aria-label="Махни ${esc(x.n || relName(x.r))} от семейството">Махни</button>`}</div>`).join('') + '</div>' : '<p class="note">Още никой не се е присъединил.</p>';
+  h += FAM.code ? `<label class="lbl" for="flink">Линк за присъединяване</label><input id="flink" class="inp" readonly value="${esc(famLink())}"><div class="acts"><button class="btn sm" data-act="fcopy">Копирай</button>${navigator.share ? '<button class="btn ghost sm" data-act="fshare">Сподели</button>' : ''}<button class="btn ghost sm" data-act="fnew">Смени линка</button></div><p class="note">Изпрати го само на близките си. Който влезе с него, вижда менюто и списъка ви и може да предлага промени, които ти одобряваш. „Смени линка“ спира стария.</p>`
+    : `<div class="acts"><button class="btn sm" data-act="finv"${FAM.busy ? ' disabled' : ''}>${FAM.busy ? 'Момент…' : 'Покани семейството си'}</button></div><p class="note">Всеки си прави свой профил с линка и сам си пише алергиите. Те виждат менюто, предлагат смени и отбелязват какво са сготвили, а ти одобряваш. Профил може да има човек на навършени 14 години, а по-малките деца ги добавяш долу.</p>`;
+  return h + '<div class="hr"></div><div class="lbl">Без профил в сайта (например малки деца)</div>';
+};
 const memPanel = () => {
   const P = S.profile, names = Object.fromEntries(AVOID_OPTS), m = P.members && P.members.length ? P.members : defMembers(P);
   const form = () => { const d = UI.mdraft; return `<div class="mform"><label class="lbl" for="mname">Име (по желание)</label><input id="mname" class="inp" maxlength="24" placeholder="Например Мария" value="${esc(d.n || '')}">
     <div class="lbl">Кой е</div><div class="chips">${REL.map(([k, n]) => chip(d.r === k, 'mrel', k, n)).join('')}</div>
     <div class="lbl">Алергии и храни, които не яде</div><div class="chips">${AVOID_OPTS.map(([k, n]) => chip(d.av.includes(k), 'mav', k, n)).join('')}</div>
     <div class="acts"><button class="btn sm" data-act="msave">Запази</button><button class="btn ghost sm" data-act="mcancel">Отказ</button>${UI.medit !== 'new' && m.length > 1 ? '<button class="btn ghost sm danger-t" data-act="mdel">Премахни</button>' : ''}</div></div>`; };
-  let h = '<p class="note">Добавете всеки от семейството и отбележете неговите алергии. Менюто и списъкът за пазаруване пропускат ястията, които не стават за някого от вас.</p><div class="mems">';
+  let h = '<p class="note">Добавете всеки от семейството и отбележете неговите алергии. Менюто и списъкът за пазаруване пропускат ястията, които не стават за някого от вас.</p>' + famPanel() + '<div class="mems">';
   m.forEach((x, i) => {
     h += UI.medit === i ? form() : `<button class="memc" data-act="medit" data-v="${i}"><span class="mava${x.r === 'ch' ? ' ch' : ''}" aria-hidden="true">${esc((memName(x, i, m)[0] || '?').toUpperCase())}</span><span class="mtx"><b>${esc(memName(x, i, m))}</b><small>${x.n ? esc(relName(x.r)) + ' · ' : ''}${(x.av || []).length ? 'без: ' + x.av.map(k => names[k].toLowerCase()).join(', ') : 'няма алергии'}</small></span>${chev()}</button>`;
   });
@@ -1088,7 +1230,7 @@ function sheetView() {
   <div class="macros"><div>Протеини<b>${r.n.p} г</b></div><div>Въглехидрати<b>${r.n.c} г</b></div><div>Мазнини<b>${r.n.f} г</b></div></div>
   <div class="seg" role="tablist"><button role="tab" class="${tab === 'r' ? 'on' : ''}" aria-selected="${tab === 'r'}" data-act="stab" data-v="r">Рецепта</button><button role="tab" class="${tab === 'n' ? 'on' : ''}" aria-selected="${tab === 'n'}" data-act="stab" data-v="n">Хран. стойности</button></div>
   ${body}
-  <div class="acts"><button class="ab" data-act="swap" data-i="${UI.open}">${svg('swap')}Смени ястието</button><span class="row" style="gap:8px;margin-left:auto">Порции ${stp(num1(it.p), 'pm', 'pp', `data-i="${UI.open}"`, ' sm', 'порциите')}</span></div>
+  ${FAM.mine ? `<p class="note">${num1(it.p)} порции</p>${mealActs(UI.open, 'acts')}` : `<div class="acts"><button class="ab" data-act="swap" data-i="${UI.open}">${svg('swap')}Смени ястието</button><span class="row" style="gap:8px;margin-left:auto">Порции ${stp(num1(it.p), 'pm', 'pp', `data-i="${UI.open}"`, ' sm', 'порциите')}</span></div>${mealActs(UI.open, 'acts')}`}
   <h3>Сготви ли го?</h3><div class="stars" role="group" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button class="star${n <= rt ? ' on' : ''}" data-act="rate" data-v="${r.id}" data-n="${n}" aria-label="${n} от 5" aria-pressed="${n === rt}">${svg('star', n <= rt)}</button>`).join('')}</div><p class="note">${rt ? 'Оценката влиза в личния ти скоринг.' : 'Оцени рецептата след готвене, за да получаваш по-подходящи менюта.'}</p>
   </div></div>`;
 }
@@ -1096,7 +1238,7 @@ function sheetView() {
 function appView() {
   const tabs = [['plan', 'План', 'home'], ['list', 'Списък', 'clip'], ['items', 'Продукти', 'list'], ['set', 'Настройки', 'set']];
   const side = [['plan', 'План', 'plan'], ['list', 'Списък за пазаруване', 'list'], ['items', 'Продукти и цени', 'bag'], ['favs', 'Любими рецепти', 'heart'], ['set', 'Настройки', 'set']];
-  const body = UI.tab === 'plan' ? planView() : UI.tab === 'list' ? listView() : UI.tab === 'items' ? itemsView() : setView();
+  const body = UI.tab === 'plan' ? planView() : UI.tab === 'list' ? listView() : UI.tab === 'items' ? itemsView() : FAM.mine ? memberSetView() : setView();
   const lead = UI.tab === 'plan' ? `<button class="ib" data-act="drawer" aria-label="Меню" aria-expanded="${!!UI.drawer}">${svg('menu')}</button>` : `<button class="ib" data-act="tab" data-v="plan" aria-label="Към плана">${svg('back')}</button>`;
   const trail = UI.tab === 'plan' ? `<button class="ib" data-act="bell" aria-label="Известия">${svg('bell')}</button>` : '<span></span>';
   return `<div class="shell"><aside class="side${UI.drawer ? ' open' : ''}" aria-label="Меню">${brand()}${side.map(([k, n, ic]) => { const on = k === 'favs' ? UI.tab === 'set' && UI.sopen === 'fav' : UI.tab === k && !(k === 'set' && UI.sopen === 'fav'); return `<button class="snav${on ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${on}">${svg(ic)}<span>${n}</span></button>`; }).join('')}<button class="snav" data-act="logout">${svg('logout')}<span>Изход</span></button><div class="promo"><span>Седмично меню на разумен бюджет</span><img src="img/prod/cu.webp" alt="" style="right:-6px;bottom:-4px"><img src="img/prod/dm.webp" alt="" style="right:42px;bottom:-14px;width:62px;height:62px"></div></aside><div class="scrim${UI.drawer ? ' open' : ''}" data-act="drawer"></div>
@@ -1104,13 +1246,39 @@ function appView() {
   <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${UI.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}" aria-current="${UI.tab === k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}`;
 }
 
+function joinView() {
+  const d = UI.jdraft || (UI.jdraft = { r: 'sp', n: '', av: [] });
+  return `<main class="auth join"><div class="hero">${logo()}<div class="brand"><span>${BRAND}</span></div></div><h1>Покана за семейство</h1><p class="note" style="text-align:center;margin:0">Ще виждаш общото седмично меню и списъка за пазаруване, ще предлагаш смени и ще събираш значки за сготвените ястия. Менюто ще се съобразява с твоите алергии.</p>
+  <div class="lbl">Кой си в семейството</div><div class="chips">${REL.filter(x => x[0] !== 'me').map(([k, n]) => chip(d.r === k, 'jrel', k, n)).join('')}</div>
+  <label class="lbl" for="jname">Име (по желание)</label><input id="jname" class="inp" maxlength="24" placeholder="Например Мария" value="${esc(d.n)}">
+  <div class="lbl">Алергии и храни, които не ядеш</div><div class="chips">${AVOID_OPTS.map(([k, n]) => chip(d.av.includes(k), 'jav', k, n)).join('')}</div>
+  ${S.profile ? '<div class="warn">Докато си в семейството, ще виждаш общото меню вместо своето. Твоят план остава запазен.</div>' : ''}
+  <p class="note">Главният в семейството ще вижда името и алергиите ти, за да ги вземе предвид. Профил може да има човек на навършени 14 години.</p>
+  <button class="btn" data-act="jok"${UI.jbusy ? ' disabled' : ''}>${UI.jbusy ? 'Момент…' : 'Присъедини се'}</button><div class="links"><button class="lnk" data-act="jno">Не, благодаря</button><button class="lnk" data-act="logout">Изход</button></div></main>`;
+}
+const memberWaitView = () => `<main class="auth"><div class="hero">${logo()}<div class="brand"><span>${BRAND}</span></div></div><h1>Още няма меню</h1><p class="note" style="text-align:center">Вече си в семейството. Менюто ще се появи тук, щом главният в семейството го направи.</p><button class="btn" data-act="freload">Провери пак</button><div class="links"><button class="lnk" data-act="fleaveyes">Напусни семейството</button><button class="lnk" data-act="logout">Изход</button></div></main>`;
+function memberSetView() {
+  const P = S.profile, m = FAM.mine, o = UI.sopen, d = UI.medraft || (UI.medraft = { r: m.rel, n: m.name || '', av: (m.av || []).slice() });
+  const row = (k, ic, label, panel) => `<button class="mi" data-act="srow" data-v="${k}" aria-expanded="${o === k}">${svg(ic)}<span>${label}</span>${chev()}</button>${o === k ? `<div class="mpanel">${panel}</div>` : ''}`;
+  const me = `<div class="lbl">Кой си</div><div class="chips">${REL.filter(x => x[0] !== 'me').map(([k, n]) => chip(d.r === k, 'merel', k, n)).join('')}</div><label class="lbl" for="mename">Име (по желание)</label><input id="mename" class="inp" maxlength="24" placeholder="Например Мария" value="${esc(d.n)}"><div class="lbl">Алергии и храни, които не ядеш</div><div class="chips">${AVOID_OPTS.map(([k, n]) => chip(d.av.includes(k), 'meav', k, n)).join('')}</div><div class="acts"><button class="btn sm" data-act="mesave">Запази</button></div><p class="note">Главният в семейството вижда името и алергиите ти. Менюто се съобразява с тях, щом той или тя отвори приложението.</p>`;
+  return `<h1 class="ptitle">Настройки</h1>
+  <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>Ти си: ${esc(m.name || relName(m.rel))}</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${esc(P.store)}</p></div></section>
+  ${hint('people', 'Менюто и списъкът са общи. Главният в семейството ги променя, а ти можеш да предложиш смяна или да отбележиш, че си сготвил ястие.')}
+  <div class="srows">${row('me', 'user', 'Аз в семейството', me)}${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
+  <button class="mi" data-act="fleave" aria-expanded="${!!UI.fleave}">${svg('people')}<span>Напусни семейството</span>${chev()}</button>${UI.fleave ? `<div class="mpanel"><div class="warn">Вече няма да виждаш менюто и списъка на семейството. Можеш да се върнеш пак с линка.<div class="acts"><button class="btn danger sm" data-act="fleaveyes">Напусни</button><button class="btn ghost sm" data-act="fleaveno">Отказ</button></div></div></div>` : ''}
+  <button class="mi" data-act="logout">${svg('logout')}<span>Изход</span></button>
+  <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги и те маха от семейството.<div class="acts"><button class="btn danger sm" data-act="resetyes">Изтрий всичко</button><button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
+  </div>`;
+}
 const loadingView = t => `<main class="auth"><div class="hero">${brand()}</div><p class="sub" style="text-align:center">${t}</p></main>`;
 function render() {
   const app = $('#app');
   if (!AUTH_READY) { app.innerHTML = loadingView('Зареждам…'); return; }
   if (!USER || UI.auth === 'reset') { app.innerHTML = authView(); const f = $('#authform'); if (f) f.onsubmit = ev => { ev.preventDefault(); authSubmit(); }; return; }
   if (isShop()) { app.innerHTML = shopAppView(); document.body.classList.toggle('lock', !!UI.drawer); return; }
+  if (pendingJoin() && FAM.ok && !FAM.mine && SYNC !== 'loading') { app.innerHTML = joinView(); return; }
   if (SYNC === 'loading' && !S.profile) { app.innerHTML = loadingView('Зареждам профила ти…'); return; }
+  if (FAM.mine && !S.profile) { app.innerHTML = memberWaitView(); return; }
   if (!S.profile || UI.wizard) { if (!UI.draft) UI.draft = JSON.parse(JSON.stringify(S.profile || DEFAULT_PROFILE)); app.innerHTML = wizardView(); }
   else { netSync(); if (!S.plan) newPlan(false); app.innerHTML = appView(); }
   document.body.classList.toggle('lock', UI.open != null || !!UI.drawer);
@@ -1121,7 +1289,50 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, i = +b.dataset.i, d = UI.draft, P = S.profile;
   const tgl = (arr, x) => { const k = arr.indexOf(x); k >= 0 ? arr.splice(k, 1) : arr.push(x); };
+  if (FAM.mine && OWNER_ONLY.has(a)) { toast(a === 'chk' ? 'Отметките в списъка ги слага главният в семейството.' : 'Това го променя главният в семейството. Можеш да предложиш смяна.'); return; }
   switch (a) {
+    case 'finv': case 'fnew': FAM.busy = true; render(); (async () => { const r = await sbq(SB.rpc('family_code', { p_new: a === 'fnew' })); FAM.busy = false; if (!r || r.error) { toast('Не успях да направя линк.'); render(); return; } FAM.code = r.data; render(); if (a === 'fnew') toast('Старият линк вече не работи'); })(); return;
+    case 'fcopy': { const t = famLink(), el = $('#flink'); const fb = () => { if (el) { el.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? 'Линкът е копиран' : 'Копирай линка ръчно'); } }; try { navigator.clipboard.writeText(t).then(() => toast('Линкът е копиран'), fb); } catch (e) { fb(); } return; }
+    case 'fshare': navigator.share({ title: BRAND, text: 'Присъедини се към нашето семейство във ' + BRAND + ': седмичното меню и списъкът за пазаруване.', url: famLink() }).catch(() => {}); return;
+    case 'fdel': UI.fdel = v; break;
+    case 'fdelno': UI.fdel = null; break;
+    case 'fdelyes': (async () => { const r = await sbq(SB.from('family_members').delete().eq('user_id', v)); UI.fdel = null; if (!r || r.error) { toast('Не успях'); render(); return; } await famLoad(); toast('Махнат от семейството'); })(); return;
+    case 'jrel': UI.jdraft.r = v; break;
+    case 'jav': tgl(UI.jdraft.av, v); break;
+    case 'jno': clearJoin(); UI.jdraft = null; break;
+    case 'jok': (async () => { const dr = UI.jdraft; dr.n = (($('#jname') || {}).value || '').trim().slice(0, 24); UI.jbusy = true; render();
+      const r = await sbq(SB.rpc('family_join', { p_code: pendingJoin(), p_rel: dr.r, p_name: dr.n, p_av: dr.av })); UI.jbusy = false;
+      if (!r || r.error) { const m = (r && r.error && r.error.message) || ''; clearJoin(); render(); toast(/bad code/.test(m) ? 'Линкът не работи. Може да е сменен: поискай нов.' : /own family/.test(m) ? 'Това е линкът на твоето семейство. Изпрати го на близките си.' : /already/.test(m) ? 'Вече си в семейство.' : /has family/.test(m) ? 'Към твоето семейство вече има присъединени хора, затова не можеш да влезеш в друго.' : /full/.test(m) ? 'Семейството е пълно.' : 'Не успях да те присъединя.'); return; }
+      clearJoin(); UI.jdraft = null; await onLogin(USER); toast('Вече си в семейството!'); })(); return;
+    case 'merel': UI.medraft.r = v; break;
+    case 'meav': tgl(UI.medraft.av, v); break;
+    case 'mesave': (async () => { const dr = UI.medraft; dr.n = (($('#mename') || {}).value || '').trim().slice(0, 24);
+      const r = await sbq(SB.from('family_members').update({ rel: dr.r, name: dr.n, av: dr.av }).eq('user_id', USER.id));
+      if (!r || r.error) { toast('Не успях да запазя'); return; } FAM.mine = Object.assign({}, FAM.mine, { rel: dr.r, name: dr.n, av: dr.av.slice() }); UI.medraft = null; render(); toast('Запазено. Главният ще види промяната.'); })(); return;
+    case 'fleave': UI.fleave = !UI.fleave; break;
+    case 'fleaveno': UI.fleave = false; break;
+    case 'fleaveyes': (async () => { const r = await sbq(SB.from('family_members').delete().eq('user_id', USER.id)); if (!r || r.error) { toast('Не успях'); return; } try { localStorage.removeItem(cacheKey()); } catch (e) {} UI.fleave = false; UI.sopen = null; await onLogin(USER); toast('Излезе от семейството'); })(); return;
+    case 'freload': onLogin(USER); return;
+    case 'rqswap': UI.rq = i; UI.rqd = { want: '', note: '' }; break;
+    case 'rqx': UI.rq = null; break;
+    case 'rqpick': UI.rqd.want = v; UI.rqd.note = (($('#rqnote') || {}).value || ''); break;
+    case 'rqsend': case 'rqcook': (async () => { const it = S.plan.items[i]; if (!it) return; const note = a === 'rqsend' ? (($('#rqnote') || {}).value || '').trim().slice(0, 80) : '';
+      UI.rqbusy = true; render();
+      const r = await sbq(SB.from('family_requests').insert({ owner: FAM.mine.owner, kind: a === 'rqcook' ? 'cook' : 'swap', day: it.day, slot: it.slot, rid: it.rid, want: a === 'rqsend' && UI.rqd && UI.rqd.want ? UI.rqd.want : null, note }));
+      UI.rqbusy = false; if (!r || r.error) { toast(r && r.error && /too many/.test(r.error.message || '') ? 'Имаш 10 чакащи предложения. Изчакай главния да ги прегледа.' : 'Не успях да изпратя.'); render(); return; }
+      UI.rq = null; await reqLoad(); render(); toast(a === 'rqcook' ? 'Изпратено. Щом главният потвърди, получаваш точка.' : 'Предложението е изпратено на главния.'); })(); return;
+    case 'rqdel': (async () => { await sbq(SB.from('family_requests').delete().eq('id', v)); await reqLoad(); render(); })(); return;
+    case 'rqok': case 'rqno': (async () => { const q = FAM.inbox.find(x => x.id === v); if (!q) return; let msg = 'Отказано';
+      if (a === 'rqok') { const idx = S.plan ? S.plan.items.findIndex(x => x.day === q.day && x.slot === q.slot && x.rid === q.rid) : -1;
+        if (idx < 0) { toast('Това ястие вече не е в менюто.'); await sbq(SB.from('family_requests').update({ status: 'no' }).eq('id', v)); await famLoad(); return; }
+        if (q.kind === 'cook') { if (!S.plan.items[idx].ck) markCooked(idx, q.user_id, reqWho(q.user_id)); msg = 'Точката е за ' + reqWho(q.user_id); }
+        else { const w = q.want && REC[q.want]; if (w && allowed(w, q.slot, q.day, P)) { S.plan.items[idx] = Object.assign({}, S.plan.items[idx], { rid: w.id }); delete S.plan.items[idx].ck; } else if (!swapItem(S.plan, idx, P, stNow(), ctxNow(), ++S.seed)) { toast('Няма друга подходяща рецепта в бюджета.'); return; } msg = 'Ястието е сменено'; }
+        save(); }
+      await sbq(SB.from('family_requests').update({ status: a === 'rqok' ? 'ok' : 'no' }).eq('id', v)); await famLoad(); toast(msg); })(); return;
+    case 'cook': UI.cook = i; break;
+    case 'cookx': UI.cook = null; break;
+    case 'cookby': { const p = famPeople().find(x => x.k === v); markCooked(UI.cook, v, p ? p.n : ''); UI.cook = null; save(); toast('Браво! Отбелязано.'); break; }
+    case 'uncook': { const it = S.plan.items[i]; if (it && it.ck) { S.cooked = (S.cooked || []).filter(e => e.id !== it.ck.id); delete it.ck; save(); } break; }
     case 'inc': d[b.dataset.k] = Math.min(+b.dataset.max, d[b.dataset.k] + 1); break;
     case 'dec': d[b.dataset.k] = Math.max(+b.dataset.min, d[b.dataset.k] - 1); break;
     case 'bud': d.budget = +v; break;
@@ -1137,7 +1348,7 @@ document.addEventListener('click', e => {
     case 'msave': { const dr = UI.mdraft; dr.n = (($('#mname') || {}).value || '').trim().slice(0, 24); const was = UI.medit === 'new' ? null : P.members[UI.medit];
       const test = P.members.slice(); if (was) test[UI.medit] = dr; else test.push(dr);
       if (!test.some(y => y.r !== 'ch')) { toast('В семейството трябва да има поне един възрастен'); return; }
-      if (test.length > 12) { toast('До 12 души'); return; }
+      if (test.length + (P.linked || []).length > 12) { toast('До 12 души'); return; }
       P.members = test; UI.medit = null; UI.mdraft = null; syncCounts(P);
       const before = S.plan ? S.plan.items.map(i => i.rid).join() : '', need = !was || was.r !== dr.r || String(was.av) !== String(dr.av);
       if (need) { newPlan(true); toast(S.plan.items.map(i => i.rid).join() !== before ? 'Менюто е обновено според ' + (dr.n || relName(dr.r).toLowerCase()) : 'Запазено'); } else toast('Запазено');
@@ -1200,18 +1411,22 @@ document.addEventListener('click', e => {
     case 'editp': UI.draft = JSON.parse(JSON.stringify(P)); UI.step = 0; UI.wizard = true; window.scrollTo(0, 0); break;
     case 'reset': UI.confirmReset = !UI.confirmReset; UI.sopen = null; break;
     case 'resetno': UI.confirmReset = false; break;
-    case 'export': { const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), email: USER ? USER.email : null, data: S }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = 'fullweek-moite-danni.json'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('Файлът е изтеглен'); return; }
+    case 'export': { const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), email: USER ? USER.email : null, data: FAM.mine ? { family_member: { rel: FAM.mine.rel, name: FAM.mine.name, allergies: FAM.mine.av }, requests: FAM.reqs } : S }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = 'fullweek-moite-danni.json'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('Файлът е изтеглен'); return; }
     case 'resetyes': (async () => { try { await SB.rpc('delete_own_account'); } catch (e) {} try { localStorage.removeItem(cacheKey()); } catch (e) {} await SB.auth.signOut(); toast('Акаунтът е изтрит'); })(); return;
   }
   const y = window.scrollY, sh = document.querySelector('.sheet-in'), sy = sh ? sh.scrollTop : 0;
   render();
   if (!['wnext', 'wback', 'gen', 'tab', 'favs', 'newyes', 'editp'].includes(a)) { window.scrollTo(0, y); const n = document.querySelector('.sheet-in'); if (n) n.scrollTop = sy; }
 });
+const OWNER_ONLY = new Set(['editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
 document.addEventListener('submit', e => { const f = e.target; if (!f.classList || !f.classList.contains('rform')) return; e.preventDefault(); sendRep(f.dataset.rep); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aemail') UI.authEmail = t.value;
   if (t.id === 'mname' && UI.mdraft) UI.mdraft.n = t.value;
+  if (t.id === 'jname' && UI.jdraft) UI.jdraft.n = t.value;
+  if (t.id === 'mename' && UI.medraft) UI.medraft.n = t.value;
+  if (t.id === 'rqnote' && UI.rqd) UI.rqd.note = t.value;
   if (t.id === 'town') { const box = $('#townsug'); if (box) { const m = t.value.trim() ? townMatches(t.value) : []; box.innerHTML = m.map(c => `<button type="button" class="tsug" data-act="town" data-v="${esc(c)}">${esc(plLabel(c))}${window.KZPS.towns[c] ? '' : ' <small class="muted">· без магазини в данните, ще покажем най-близките</small>'}</button>`).join(''); } }
   if (t.id === 'budget') { UI.draft.budget = parseFloat(String(t.value).replace(/[^0-9,.]/g, '').replace(',', '.')) || 0; }
   if (t.id === 'maxmin') { const v = +t.value; UI.draft.maxMin = v >= 60 ? 90 : v; $('#maxv').textContent = 'До ' + minLbl(UI.draft.maxMin) + ' минути'; t.style.setProperty('--p', ((v - 15) / 45 * 100) + '%'); }
@@ -1220,7 +1435,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'budget') { UI.draft.budget = Math.max(10, UI.draft.budget || 10); t.value = fmtBud(UI.draft.budget); return; }
-  if (t.id === 'fam') { S.profile.family = t.value.trim().slice(0, 40); save(); render(); return; }
+  if (t.id === 'fam' && !FAM.mine) { S.profile.family = t.value.trim().slice(0, 40); save(); render(); return; }
   if (t.id === 'snk') UI.draft.snacks = t.checked;
   if (t.id === 'wrld') UI.draft.world = t.checked;
   if (t.id === 'cmn') UI.draft.common = t.checked;
