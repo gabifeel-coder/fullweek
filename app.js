@@ -1217,7 +1217,7 @@ function listView() {
     h += '</div></section>';
   }
   const home = S.profile.pantry.filter(id => ING[id]).map(ingName);
-  h += `</div>${promoSlot('list', 1)}${rk ? '<p class="fine">Купи ли нещо на друга цена? Отметни го като купено и натисни „Цената е различна?“.</p>' : ''}<p class="fine">Количествата са закръглени към реални опаковки. Вече имаш вкъщи (не са в списъка): ${home.length ? esc(home.join(', ')) : 'нищо'}.</p><div class="foot narrow"><button class="btn ghost" data-act="copy">${svg('clip')}Копирай списъка</button></div>`;
+  h += `</div>${promoSlot('list', 1)}${rk ? '<p class="fine">Купи ли нещо на друга цена? Отметни го като купено и натисни „Цената е различна?“.</p>' : ''}<p class="fine">Количествата са закръглени към реални опаковки. Вече имаш вкъщи (не са в списъка): ${home.length ? esc(home.join(', ')) : 'нищо'}.</p><div class="foot narrow"><button class="btn ghost" data-act="copy">${svg('clip')}Копирай списъка</button><button class="btn ghost" data-act="tab" data-v="items">${svg('bag')}Виж всички цени</button></div>`;
   return h;
 }
 
@@ -1236,6 +1236,7 @@ const ICAT = [['', 'Всички'], ['s', 'Основни'], ['d', 'Млечни
 function itemsView() {
   const P = S.profile, pm = priceMap(), em = effMap(), f = UI.filter.trim().toLowerCase(), sh = shopRec(P);
   let h = `<h1 class="ptitle">Продукти и цени</h1>
+  <p class="note">Цената на всеки продукт и откъде е. С къщичката отбелязваш какво имаш вкъщи: то не влиза в списъка за пазаруване.</p>
   <div class="ifield">${svg('search')}<input id="flt" class="inp" type="search" placeholder="Търси продукт (напр. сирене, ориз...)" value="${esc(UI.filter)}" aria-label="Търси продукт" style="border-radius:999px"></div>
   <div class="days" role="group" aria-label="Категория">${ICAT.map(([c, n]) => `<button class="chip sm fill${(UI.icat || '') === c ? ' on' : ''}" data-act="icat" data-v="${c}" aria-pressed="${(UI.icat || '') === c}" style="flex:none">${n}</button>`).join('')}</div>
   <p class="note" style="margin-top:-4px">Цени за ${esc(P.store)}${P.sid ? ' (местен магазин)' : sh ? ', ' + esc(shopName(P.store, sh[0])) : ' (средни, не е избран обект)'} · <button class="lnk" data-act="shopset" style="padding:0">смени</button></p><div class="pgrid">`;
@@ -1281,6 +1282,7 @@ function setView() {
   ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${['b', 'l', 'd', 's'].filter(T => slotsOf(P).includes(T)).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${avoidOf(P).length ? 'без: ' + avoidOf(P).map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
   ${row('mem', 'people', 'Членове на семейството', memPanel())}
   ${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
+  <button class="mi" data-act="tab" data-v="items">${svg('bag')}<span>Продукти и цени</span>${chev()}</button>
   ${row('shop', 'store', 'Супермаркет и град', `${shopPicker()}<div class="lbl">Всички вериги</div><div class="stores">${STORES.slice(0, -1).map(s => storeTile(s, !P.sid && P.store === s)).join('')}</div><p class="note">Твоят квартален магазин го няма? Собственикът може да го регистрира в сайта: Регистрация → За магазин.</p><p class="note">${P.sid ? 'Цените са въведени от самия магазин.' : sh ? 'Списъкът и бюджетът се смятат по цените на рафта в този обект към ' + K.date.split('-').reverse().join('.') + ' (данни на КЗП).' : 'Избери град и обект, за да са цените точно от твоя магазин.'} Имената на магазините се ползват само описателно, без партньорство.</p>`)}
   ${NET.admin && PROMO.ok ? row('pro', 'coins', 'Реклами' + (PROMO.reqs.some(r => r.status === 'new') ? ` <i class="cnt">${PROMO.reqs.filter(r => r.status === 'new').length}</i>` : ''), proPanel()) : ''}
   ${NET.admin ? row('adm', 'shield', 'Магазини за одобрение' + (NET.shops.some(x => x.status === 'pending') ? ` <i class="cnt">${NET.shops.filter(x => x.status === 'pending').length}</i>` : ''), admPanel()) : ''}
@@ -1416,14 +1418,16 @@ function sheetView() {
 }
 
 function appView() {
-  const tabs = [['plan', 'План', 'home'], ['list', 'Списък', 'clip'], ['items', 'Продукти', 'list'], ['set', 'Настройки', 'set']];
-  const side = [['plan', 'План', 'plan'], ['list', 'Списък за пазаруване', 'list'], ['items', 'Продукти и цени', 'bag'], ['favs', 'Любими рецепти', 'heart'], ['set', 'Настройки', 'set']];
+  // „Продукти и цени“ не е в менюто: влиза се от списъка за пазаруване и от Настройки.
+  const tabs = [['plan', 'План', 'home'], ['list', 'Списък', 'clip'], ['favs', 'Любими', 'heart'], ['set', 'Настройки', 'set']];
+  const side = [['plan', 'План', 'plan'], ['list', 'Списък за пазаруване', 'list'], ['favs', 'Любими рецепти', 'heart'], ['set', 'Настройки', 'set']];
+  const isOn = k => k === 'favs' ? UI.tab === 'set' && UI.sopen === 'fav' : k === 'list' ? UI.tab === 'list' || UI.tab === 'items' : UI.tab === k && !(k === 'set' && UI.sopen === 'fav');
   const body = UI.tab === 'plan' ? planView() : UI.tab === 'list' ? listView() : UI.tab === 'items' ? itemsView() : FAM.mine ? memberSetView() : setView();
-  const lead = UI.tab === 'plan' ? `<button class="ib" data-act="drawer" aria-label="Меню" aria-expanded="${!!UI.drawer}">${svg('menu')}</button>` : `<button class="ib" data-act="tab" data-v="plan" aria-label="Към плана">${svg('back')}</button>`;
+  const lead = UI.tab === 'plan' ? `<button class="ib" data-act="drawer" aria-label="Меню" aria-expanded="${!!UI.drawer}">${svg('menu')}</button>` : UI.tab === 'items' ? `<button class="ib" data-act="tab" data-v="list" aria-label="Към списъка">${svg('back')}</button>` : `<button class="ib" data-act="tab" data-v="plan" aria-label="Към плана">${svg('back')}</button>`;
   const trail = UI.tab === 'plan' ? `<button class="ib" data-act="bell" aria-label="Известия">${svg('bell')}</button>` : '<span></span>';
-  return `<div class="shell"><aside class="side${UI.drawer ? ' open' : ''}" aria-label="Меню">${brand()}${side.map(([k, n, ic]) => { const on = k === 'favs' ? UI.tab === 'set' && UI.sopen === 'fav' : UI.tab === k && !(k === 'set' && UI.sopen === 'fav'); return `<button class="snav${on ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${on}">${svg(ic)}<span>${n}</span></button>`; }).join('')}<button class="snav" data-act="logout">${svg('logout')}<span>Изход</span></button><div class="promo"><span>Седмично меню на разумен бюджет</span><img src="img/prod/cu.webp" alt="" style="right:-6px;bottom:-4px"><img src="img/prod/dm.webp" alt="" style="right:42px;bottom:-14px;width:62px;height:62px"></div></aside><div class="scrim${UI.drawer ? ' open' : ''}" data-act="drawer"></div>
+  return `<div class="shell"><aside class="side${UI.drawer ? ' open' : ''}" aria-label="Меню">${brand()}${side.map(([k, n, ic]) => { const on = isOn(k); return `<button class="snav${on ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${on}">${svg(ic)}<span>${n}</span></button>`; }).join('')}<button class="snav" data-act="logout">${svg('logout')}<span>Изход</span></button><div class="promo"><span>Седмично меню на разумен бюджет</span><img src="img/prod/cu.webp" alt="" style="right:-6px;bottom:-4px"><img src="img/prod/dm.webp" alt="" style="right:42px;bottom:-14px;width:62px;height:62px"></div></aside><div class="scrim${UI.drawer ? ' open' : ''}" data-act="drawer"></div>
   <div class="deco" aria-hidden="true"></div><div class="content"><header class="top">${lead}${brand(false)}${trail}</header><main class="main">${body}</main></div></div>
-  <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${UI.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}" aria-current="${UI.tab === k}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}`;
+  <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${isOn(k) ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${isOn(k)}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}`;
 }
 
 function joinView() {
