@@ -140,7 +140,7 @@ def cands(rows,id):
 towns={}
 for m in re.finditer(r'<label for="place-(\d+)">\s*<span>([^<]+)</span>\s*<span>\s*Община\s+([^<]+?)\s*</span>\s*<span>\s*Област\s+([^<]+?)\s*</span>',home):
     towns[m.group(1).zfill(5)]=[html.unescape(m.group(2).strip()),html.unescape(m.group(4).strip())]
-SP={};NS={};chains={};names=[];nidx={};used=set()
+SP={};NS={};chains={};names=[];nidx={};used=set();BR={}
 def ni(n):
     if n not in nidx: nidx[n]=len(names); names.append(n)
     return nidx[n]
@@ -158,6 +158,15 @@ for ch in CHAINS:
     for id in M:
         c=cands(agg,id)
         if c: pk=pick(c); SP[ch][id]=[round(pk[0],2),pk[1][:60]]
+    # Всички марки на продукта във веригата: [цена за нашата опаковка, име, цена на рафта], от най-евтината.
+    BR[ch]={}
+    for id in M:
+        seen=set(); l=[]
+        for up,nm,shelf in sorted(cands(agg,id)):
+            nm=nm[:60]
+            if nm in seen: continue
+            seen.add(nm); l.append([round(up,2),nm,round(shelf,2)])
+        if len(l)>1: BR[ch][id]=l[:40]
     by=collections.defaultdict(list)
     for r in rows: by[(r[0],r[1])].append(r)
     NS[ch]=len(by); lst=[]
@@ -174,4 +183,8 @@ DEF={i:round(st.median([SP[c][i][0] for c in SP if i in SP[c]]),2) for i in ids}
 o={'date':DATE,'source':'КЗП „Колко струва“, отворени данни '+DATE,'stores':NS,'def':DEF,'prices':SP}
 open(os.path.join(OUT,'kzp-prices.js'),'w').write('// Цени от отворените данни на КЗП „Колко струва“ (kolkostruva.bg) за '+DATE+'.\n// За всяка верига: медиана на редовната цена във всички обекти в страната, превърната към опаковката в приложението.\nwindow.FW_KZP = '+json.dumps(o,ensure_ascii=False,separators=(',',':'))+';\n')
 json.dump({'date':DATE,'towns':{t:towns.get(t,[t,'']) for t in used},'names':names,'chains':chains},open(os.path.join(OUT,'kzp-stores.json'),'w'),ensure_ascii=False,separators=(',',':'))
+SLUG={'Lidl':'lidl','Kaufland':'kaufland','Billa':'billa','Fantastico':'fantastico','T Market':'tmarket','CBA':'cba','Минимарт':'minimart','Жизел':'zhizel','Богат беден':'bogat'}
+os.makedirs(os.path.join(OUT,'kzp-brands'),exist_ok=True)
+for ch in BR:
+    json.dump({'date':DATE,'chain':ch,'items':BR[ch]},open(os.path.join(OUT,'kzp-brands',SLUG[ch]+'.json'),'w'),ensure_ascii=False,separators=(',',':'))
 print(json.dumps({'date':DATE,'chains':{c:len(SP[c]) for c in SP},'stores':sum(len(v) for v in chains.values())}))

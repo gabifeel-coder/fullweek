@@ -754,9 +754,18 @@ const setTown = (code, keepHome) => { const K = window.KZPS; const P = (UI.wizar
 // Обектът на веригата в града. Ако човек не е избрал конкретен, взимаме този с най-много цени, за да са цените винаги реални от магазин.
 const bestShop = (store, town) => { const K = window.KZPS; if (!K || !town) return null; const l = (K.chains[store] || []).filter(s => s[1] === town); return l.sort((a, b) => Object.keys(b[2]).length - Object.keys(a[2]).length)[0] || null; };
 const shopRec = (P = S.profile) => { const K = window.KZPS; if (!K || !P || P.sid) return null; const l = K.chains[P.store]; if (!l) return null; return (P.shop && l.find(s => s[0] === P.shop && (!P.town || s[1] === P.town))) || bestShop(P.store, P.town); };
+// ===== Марки: всички марки на продукта във веригата с цената им (kzp-brands/<верига>.json, средно за веригата). =====
+const BR_SLUG = { 'Lidl': 'lidl', 'Kaufland': 'kaufland', 'Billa': 'billa', 'Fantastico': 'fantastico', 'T Market': 'tmarket', 'CBA': 'cba', 'Минимарт': 'minimart', 'Жизел': 'zhizel', 'Богат беден': 'bogat' };
+const BRANDS = {}, BR_LOAD = {};
+const loadBrands = store => { const sl = BR_SLUG[store]; if (!sl || BRANDS[store] || BR_LOAD[store]) return; BR_LOAD[store] = 1;
+  fetch('kzp-brands/' + sl + '.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { BRANDS[store] = j; render(); } }).catch(() => {}).finally(() => { BR_LOAD[store] = 0; }); };
+const brandKey = (P, id) => P.store + '|' + id;
+const myBrand = (P, id) => { const n = P.brand && P.brand[brandKey(P, id)], b = BRANDS[P.store]; if (!n || P.sid) return null; if (!b) { loadBrands(P.store); return null; } return ((b.items[id] || []).find(x => x[1] === n)) || null; };
 const baseMap = () => { const P = S.profile, m = {};
   if (P.sid) { for (const id in NET.sp) if (ING[id]) m[id] = { p: NET.sp[id].p, d: NET.sp[id].d, k: 4 }; }
-  else { const sp = STORE_PRICES[P.store] || {}; for (const id in sp) m[id] = { p: sp[id][0], d: KZP_DATE, k: 1, n: sp[id][1] }; const sh = shopRec(); if (sh) for (const id in sh[2]) { const v = sh[2][id]; m[id] = { p: v[0], d: window.KZPS.date, k: 2, n: window.KZPS.names[v[1]], shelf: v[2] }; } }
+  else { const sp = STORE_PRICES[P.store] || {}; for (const id in sp) m[id] = { p: sp[id][0], d: KZP_DATE, k: 1, n: sp[id][1] }; const sh = shopRec(); if (sh) for (const id in sh[2]) { const v = sh[2][id]; m[id] = { p: v[0], d: window.KZPS.date, k: 2, n: window.KZPS.names[v[1]], shelf: v[2] }; }
+    // Избрана марка: нейната цена (средна за веригата) вместо автоматично избраната изгодна марка.
+    if (P.brand) for (const key in P.brand) { const id = key.slice(key.indexOf('|') + 1); if (!ING[id] || key !== brandKey(P, id)) continue; const x = myBrand(P, id); if (x) m[id] = { p: x[0], d: (BRANDS[P.store] || {}).date || KZP_DATE, k: 5, n: x[1], shelf: x[2] }; } }
   return m; };
 // Цена, отчетена от поне 10 клиенти за 14 дни, важи пред цената от КЗП, но само ако:
 // регистрираният магазин няма своя цена за продукта, разликата е до 50% (иначе е вероятно грешка)
@@ -764,7 +773,7 @@ const baseMap = () => { const P = S.profile, m = {};
 const COMM_MAX = 0.5, COMM_MOVED = 0.05;
 const effMap = () => { const P = S.profile, m = baseMap();
   for (const id in NET.comm) {
-    if (!ING[id] || (P.sid && NET.sp[id])) continue;
+    if (!ING[id] || (P.sid && NET.sp[id]) || (m[id] && m[id].k === 5)) continue;
     const c = NET.comm[id], b = m[id] ? m[id].p : ING[id].price;
     if (Math.abs(c.p - b) > b * COMM_MAX) continue;
     if (c.was && Math.abs(b - c.was) > c.was * COMM_MOVED) continue;
@@ -837,7 +846,7 @@ async function sendRep(id) {
 const ctxNow = () => mkCtx(S.profile, effMap());
 // Продукт без цена в „Колко струва“ (и без цена от магазина): цената е приблизителна и го пишем ясно.
 const approx = (id, em) => !(em || effMap())[id] && !(id in KZP_DEFAULT);
-const priceTag = (id, em) => { const e = em[id]; return e && e.k === 3 ? '<small class="apx cmt">цена от ' + e.cn + ' клиенти' + (e.cd ? ' · ' + dmy(e.cd).slice(0, 5) : '') + '</small>' : e && e.k === 4 ? '<small class="apx shp">цена, въведена от магазина</small>' : approx(id, em) ? '<small class="apx">приблизителна цена · няма я в „Колко струва“</small>' : ''; };
+const priceTag = (id, em) => { const e = em[id]; return e && e.k === 5 ? '<small class="apx shp">твоята марка: ' + esc(e.n) + '</small>' : e && e.k === 3 ? '<small class="apx cmt">цена от ' + e.cn + ' клиенти' + (e.cd ? ' · ' + dmy(e.cd).slice(0, 5) : '') + '</small>' : e && e.k === 4 ? '<small class="apx shp">цена, въведена от магазина</small>' : approx(id, em) ? '<small class="apx">приблизителна цена · няма я в „Колко струва“</small>' : ''; };
 
 function newPlan(keepPrev) {
   if (keepPrev && S.plan) S.prevIds = S.plan.items.map(i => i.rid);
@@ -1212,7 +1221,7 @@ function listView() {
     h += `<section class="cat${open ? ' open' : ''}"><button class="cath" data-act="cat" data-v="L${c}" data-o="${open ? 1 : 0}" aria-expanded="${open}"><span>${cn}</span><span class="sumc">– ${eur(sub)}</span>${chev('down')}</button><div class="cbody">`;
     for (const l of ls) {
       const ck = !!S.checked[l.id];
-      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt">${esc(ingName(l.id))} – ${niceQty(l.id, l.packs * ING[l.id].pack)}${priceTag(l.id, em)}</span><span class="pr">${eur(l.cost)}</span></button>${ck && rk ? repUI(l.id, rk, em) : ''}`;
+      h += `<button class="li${ck ? ' done' : ''}" data-act="chk" data-v="${l.id}" aria-pressed="${ck}"><span class="box">${ck ? svg('check') : ''}</span><span class="lt">${esc(ingName(l.id))} – ${niceQty(l.id, l.packs * ING[l.id].pack)}${priceTag(l.id, em)}</span><span class="pr">${eur(l.cost)}</span></button>${ck && rk && !(em[l.id] && em[l.id].k === 5) ? repUI(l.id, rk, em) : ''}`;
     }
     h += '</div></section>';
   }
@@ -1233,8 +1242,24 @@ const repUI = (id, k, em) => {
 // ---------- продукти ----------
 const LCATS = [['v', 'Плодове и зеленчуци'], ['d', 'Млечни продукти'], ['m', 'Месо и риба'], ['h', 'Хляб и тестени'], ['g', 'Сухи продукти'], ['c', 'Консерви и замразени'], ['s', 'Подправки и основни']];
 const ICAT = [['', 'Всички'], ['s', 'Основни'], ['d', 'Млечни'], ['m', 'Месо и риба'], ['v', 'Плодове и зеленчуци'], ['h', 'Хляб и тестени'], ['g', 'Бакалия'], ['c', 'Консерви']];
+// Автоматично избраната изгодна марка (без избора на човека).
+const autoPick = (P, id) => { const sh = shopRec(P), K = window.KZPS; if (sh && sh[2][id]) { const v = sh[2][id]; return { p: v[0], n: K.names[v[1]] }; } const sp = STORE_PRICES[P.store]; return sp && sp[id] ? { p: sp[id][0], n: sp[id][1] } : null; };
+function brandSheet() {
+  const P = S.profile, id = UI.bsheet, b = BRANDS[P.store], l = (b && b.items[id]) || [], cur = P.brand && P.brand[brandKey(P, id)], au = autoPick(P, id);
+  const gone = cur && b && !l.some(x => x[1] === cur);
+  const opt = (on, i, name, sub, pr) => `<button class="bopt${on ? ' on' : ''}" data-act="bpick" data-v="${i}" aria-pressed="${on}"><span><b>${esc(name)}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="pr">${pr}</span></button>`;
+  return `<div class="sheet sin" role="dialog" aria-modal="true" aria-label="Марки: ${esc(ingName(id))}"><div class="sheet-in">
+  <header class="top"><button class="ib" data-act="bclose" aria-label="Затвори">${svg('back')}</button>${brand(false)}<span></span></header>
+  <h1>${esc(ingName(id))}</h1>
+  <p class="note">Всички марки в ${esc(P.store)} с цената им за ${packLabel(id)}. Цените са средни за веригата в цялата страна, по „Колко струва“ към ${dmy(b ? b.date : KZP_DATE)}. Избраната марка се запомня и влиза в списъка и бюджета.</p>
+  ${gone ? '<div class="warn">Марката, която беше избрал, вече я няма в данните. Смятаме с изгодна марка.</div>' : ''}
+  ${!b ? '<p class="note">Зареждам марките…</p>' : `<div class="blist">${opt(!cur || gone, -1, 'Автоматично: изгодна марка', au ? esc(au.n) : '', au ? eur(au.p) : '')}${l.map((x, i) => opt(cur === x[1], i, x[1], x[2] !== x[0] ? eur(x[2]) + ' на рафта' : '', eur(x[0]))).join('')}</div>`}
+  </div></div>`;
+}
 function itemsView() {
   const P = S.profile, pm = priceMap(), em = effMap(), f = UI.filter.trim().toLowerCase(), sh = shopRec(P);
+  if (!P.sid) loadBrands(P.store);
+  const bl = id => !P.sid && BRANDS[P.store] ? (BRANDS[P.store].items[id] || []) : [];
   let h = `<h1 class="ptitle">Продукти и цени</h1>
   <p class="note">Цената на всеки продукт и откъде е. С къщичката отбелязваш какво имаш вкъщи: то не влиза в списъка за пазаруване.</p>
   <div class="ifield">${svg('search')}<input id="flt" class="inp" type="search" placeholder="Търси продукт (напр. сирене, ориз...)" value="${esc(UI.filter)}" aria-label="Търси продукт" style="border-radius:999px"></div>
@@ -1246,9 +1271,9 @@ function itemsView() {
     for (const a of ING_RAW.filter(a => a[10] === c && (!f || a[1].toLowerCase().includes(f)))) {
       shown++;
       const id = a[0], g = ING[id], o = pm[id], e = em[id], has = P.pantry.includes(id), p = e ? e.p : g.price;
-      const src = e && e.k === 3 ? '<span class="bad">цена от ' + e.cn + ' клиенти' + (e.cd ? ' · последно ' + dmy(e.cd) : '') + '</span>' : e && e.k === 4 ? 'цена, въведена от магазина, ' + dmy(e.d) : approx(id, em) ? '<span class="apx">приблизителна цена · няма я в „Колко струва“</span>' : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта' : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
+      const src = e && e.k === 5 ? '<span class="apx shp">твоята марка: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта</span>' : e && e.k === 3 ? '<span class="bad">цена от ' + e.cn + ' клиенти' + (e.cd ? ' · последно ' + dmy(e.cd) : '') + '</span>' : e && e.k === 4 ? 'цена, въведена от магазина, ' + dmy(e.d) : approx(id, em) ? '<span class="apx">приблизителна цена · няма я в „Колко струва“</span>' : P.sid ? 'магазинът не е дал цена · средна цена, КЗП' : e && e.k === 2 ? 'в магазина: ' + esc(e.n) + ' · ' + eur(e.shelf) + ' на рафта' : e && e.k ? (sh ? 'няма го в твоя обект · средна цена за ' + esc(P.store) : 'средна цена за ' + esc(P.store)) + ', КЗП' : (PRICE_NOTE[id] ? esc(PRICE_NOTE[id]) : 'ориентировъчна цена');
       h += `<article class="pcard">${PROD_IMG.has(id) ? `<span class="pimg im"><img src="img/prod/${id}.webp" alt="${esc(ingName(id))}" width="86" height="86" loading="lazy" decoding="async"></span>` : `<span class="pimg" aria-hidden="true">${svg(CAT_IC[c])}</span>`}
-      <div class="pn"><b>${esc(ingName(id))}</b><small>${packLabel(id)}</small><small class="m">${src}</small></div>
+      <div class="pn"><b>${esc(ingName(id))}</b><small>${packLabel(id)}</small><small class="m">${src}</small>${bl(id).length > 1 ? `<button class="lnk bbtn" data-act="bopen" data-v="${id}">${e && e.k === 5 ? 'Смени марката' : 'Избери марка'} (${bl(id).length})</button>` : ''}</div>
       <div class="pside"><span class="pbtn" style="cursor:default">${eur(p)}</span><button class="home${has ? ' on' : ''}" data-act="pan2" data-v="${id}" aria-pressed="${has}" aria-label="Имам ${esc(ingName(id))} вкъщи" title="${has ? 'Имам го вкъщи' : 'Нямам го вкъщи'}">${svg('home')}</button></div></article>`;
     }
   }
@@ -1427,7 +1452,7 @@ function appView() {
   const trail = UI.tab === 'plan' ? `<button class="ib" data-act="bell" aria-label="Известия">${svg('bell')}</button>` : '<span></span>';
   return `<div class="shell"><aside class="side${UI.drawer ? ' open' : ''}" aria-label="Меню">${brand()}${side.map(([k, n, ic]) => { const on = isOn(k); return `<button class="snav${on ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${on}">${svg(ic)}<span>${n}</span></button>`; }).join('')}<button class="snav" data-act="logout">${svg('logout')}<span>Изход</span></button><div class="promo"><span>Седмично меню на разумен бюджет</span><img src="img/prod/cu.webp" alt="" style="right:-6px;bottom:-4px"><img src="img/prod/dm.webp" alt="" style="right:42px;bottom:-14px;width:62px;height:62px"></div></aside><div class="scrim${UI.drawer ? ' open' : ''}" data-act="drawer"></div>
   <div class="deco" aria-hidden="true"></div><div class="content"><header class="top">${lead}${brand(false)}${trail}</header><main class="main">${body}</main></div></div>
-  <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${isOn(k) ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${isOn(k)}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}`;
+  <nav class="tabs" aria-label="Навигация">${tabs.map(([k, n, ic]) => `<button class="tab${isOn(k) ? ' on' : ''}" data-act="${k === 'favs' ? 'favs' : 'tab'}" data-v="${k}" aria-current="${isOn(k)}">${svg(ic)}<span>${n}</span></button>`).join('')}</nav>${UI.open != null ? sheetView() : ''}${UI.bsheet ? brandSheet() : ''}`;
 }
 
 function joinView() {
@@ -1644,6 +1669,11 @@ document.addEventListener('click', e => {
     case 'store': { const T = (UI.wizard || !S.profile) ? d : P; delete T.sid; T.store = v; const sl = (window.KZPS && window.KZPS.chains[v] || []).filter(s => s[1] === T.town); T.shop = sl.length ? bestShop(v, T.town)[0] : ''; S.plan && save(); break; }
     case 'addstore': { const n = ($('#newstore').value || '').trim().slice(0, 24); const all = STORES.concat(S.customStores || []); if (!n) { toast('Въведи име на магазина'); return; } if (all.some(s => s.toLowerCase() === n.toLowerCase())) { toast('Този магазин вече го има'); return; } (S.customStores = S.customStores || []).push(n); P.store = n; save(); break; }
     case 'pan2': tgl(P.pantry, v); save(); break;
+    case 'bopen': UI.bsheet = v; loadBrands(P.store); break;
+    case 'bclose': UI.bsheet = null; break;
+    case 'bpick': { const id = UI.bsheet, x = +v >= 0 && BRANDS[P.store] ? (BRANDS[P.store].items[id] || [])[+v] : null; P.brand = P.brand || {};
+      if (x) P.brand[brandKey(P, id)] = x[1]; else delete P.brand[brandKey(P, id)];
+      UI.bsheet = null; save(); toast(x ? 'Запазих марката: ' + x[1] : 'Ще смятаме с изгодна марка'); break; }
     case 'editp': UI.draft = JSON.parse(JSON.stringify(P)); UI.step = 0; UI.wizard = true; window.scrollTo(0, 0); break;
     case 'reset': UI.confirmReset = !UI.confirmReset; UI.sopen = null; break;
     case 'resetno': UI.confirmReset = false; break;
