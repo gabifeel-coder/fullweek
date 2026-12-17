@@ -995,10 +995,15 @@ const chip = (on, act, v, text) => `<button class="chip${on ? ' on' : ''}" data-
 const hint = (ic, html, w) => `<div class="hint${w ? ' w' : ''}">${svg(ic)}<div>${html}</div></div>`;
 const AV_MAIN = ['gluten', 'lactose', 'egg', 'nuts', 'fish', 'soy', 'sesame'];
 const fmtBud = v => (Math.round((+v || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' €';
-const minLbl = m => m >= 60 ? '60+' : m;
+// Време за готвене: стъпки на плъзгача; 999 значи без ограничение
+const TIME_STEPS = [15, 20, 30, 45, 60, 90, 120, 150, 999];
+const timeIdx = m => { let i = 0; TIME_STEPS.forEach((v, k) => { if (v <= m) i = k; }); return i; };
+const minLbl = m => m >= 999 ? 'без ограничение' : m;
+const timeLbl = m => m >= 999 ? 'без ограничение за времето' : 'до ' + m + ' мин';
 // Кратко описание на ограниченията, за да е ясно защо няма друга рецепта
-const limitsText = P => { const n = Object.fromEntries(AVOID_OPTS); return [`до ${minLbl(P.maxMin)} мин`].concat(avoidOf(P).map(k => 'без ' + String(n[k] || k).toLowerCase()), P.diet === 'veg' ? ['вегетарианско'] : P.diet === 'lowcarb' ? ['нисковъглехидратно'] : []).join(', '); };
+const limitsText = P => { const n = Object.fromEntries(AVOID_OPTS); return [timeLbl(P.maxMin)].concat(avoidOf(P).map(k => 'без ' + String(n[k] || k).toLowerCase()), P.diet === 'veg' ? ['вегетарианско'] : P.diet === 'lowcarb' ? ['нисковъглехидратно'] : []).join(', '); };
 
+const maxTxt = m => m >= 999 ? 'Без ограничение' : m >= 60 && m % 60 === 0 ? 'До ' + m / 60 + (m === 60 ? ' час' : ' часа') : 'До ' + m + ' минути';
 function wizardView() {
   const d = UI.draft, st = WIZ[UI.step], last = UI.step === WIZ.length - 1;
   let body = '';
@@ -1014,7 +1019,7 @@ function wizardView() {
   if (UI.step === 4) { const av = avoidOf(d), bad = id => ING[id].flags.some(f => av.includes(f)), hid = PANTRY_CHOICES.filter(bad);
     d.pantry = d.pantry.filter(id => !bad(id));
     body = `<div class="chips">${PANTRY_CHOICES.filter(id => !bad(id)).map(id => chip(d.pantry.includes(id), 'pan', id, ingName(id))).join('')}</div>${hint('basket', 'Ще го имаме предвид при планиране на менюто.')}${hid.length ? `<p class="note">Не показваме ${hid.map(id => esc(ingName(id).toLowerCase())).join(', ')}: съдържа${hid.length > 1 ? 'т' : ''} алерген, който избягвате.</p>` : ''}`; }
-  if (UI.step === 5) { const v = Math.min(60, d.maxMin), p = (v - 15) / 45 * 100; body = `<div class="big" id="maxv">До ${minLbl(d.maxMin)} минути</div><input id="maxmin" class="range" type="range" min="15" max="60" step="5" value="${v}" style="--p:${p}%" aria-label="Максимално време за готвене в минути"><div class="ticks" aria-hidden="true"><span>15 мин</span><span>30 мин</span><span>45 мин</span><span>60+ мин</span></div>${hint('timer', 'Ще подбираме рецепти, които се приготвят до това време.')}
+  if (UI.step === 5) { const v = timeIdx(d.maxMin), p = v / 8 * 100; body = `<div class="big" id="maxv">${maxTxt(d.maxMin)}</div><input id="maxmin" class="range" type="range" min="0" max="8" step="1" value="${v}" style="--p:${p}%" aria-label="Максимално време за готвене" aria-valuetext="${maxTxt(d.maxMin)}"><div class="ticks" aria-hidden="true"><span>15 мин</span><span>30 мин</span><span>1 час</span><span>2 часа</span><span>Без лимит</span></div>${hint('timer', 'Ще подбираме рецепти, които се приготвят до това време. Бавните ястия (боб, сарми, гювечи, капама) влизат при 2 часа или без ограничение.')}
   <button class="lnk" data-act="wmore" aria-expanded="${!!UI.wmore}" style="align-self:center">Още настройки</button>${UI.wmore ? `<div class="card"><label class="row between lbl" for="wrld">Рецепти от цял свят<input id="wrld" type="checkbox" class="sw" ${d.world !== false ? 'checked' : ''}></label><div class="hr"></div><label class="row between lbl" for="cmn">Само често срещани продукти<input id="cmn" type="checkbox" class="sw" ${d.common !== false ? 'checked' : ''}></label><div class="hr"></div><label class="row between lbl" for="wkl">По-дълги ястия в събота и неделя<input id="wkl" type="checkbox" class="sw" ${d.wkLong ? 'checked' : ''}></label><p class="note">Ако е включено, през уикенда може да има и ястия над избраното време.</p></div>` : ''}`; }
   if (UI.step === 6) body = `${shopPicker(d, true)}${hint('alert', 'Цените са реалните цени на рафта от „Колко струва“ (kolkostruva.bg) на КЗП.', 1)}`;
   const lead = UI.step > 0 ? `<button class="ib" data-act="wback" aria-label="Назад">${svg('back')}</button>` : S.profile ? `<button class="ib" data-act="wcancel" aria-label="Отказ">${svg('back')}</button>` : '<span></span>';
@@ -1034,7 +1039,7 @@ function meterView(total, bud) {
 }
 // Какво би свалило сумата, ако менюто е над бюджета: пробваме по-леки ограничения със същото семе.
 const RELAX = [
-  ['t15', 'Ястия до {m} мин', P => P.maxMin < 90 ? { maxMin: P.maxMin >= 45 ? 90 : P.maxMin + 15 } : null],
+  ['t15', 'Ястия {m}', P => P.maxMin < 999 ? { maxMin: TIME_STEPS.find(v => v >= P.maxMin + 15) } : null],
   ['wk', 'По-дълги ястия в събота и неделя', P => P.wkLong ? null : { wkLong: true }],
   ['rare', 'Позволи и по-рядко срещани продукти', P => P.common !== false ? { common: false } : null],
   ['wrld', 'Рецепти от цял свят', P => P.world === false ? { world: true } : null],
@@ -1055,7 +1060,7 @@ function relaxOpts(P) {
     if (j && j[0] === 'st') { const ch = j[1], pr = Object.assign({}, P, { store: ch }), c2 = mkCtx(pr, altMap(P, ch)), tot = r2(listCost(generate(pr, stNow(), c2, sd, 1).items, c2));
       if (tot <= P.budget + 0.005) R.st.push({ k: 'st:' + ch, t: 'Пазарувай в ' + (STORE_LBL[ch] || ch) + (P.town && window.KZPS && window.KZPS.towns[P.town] ? ' (' + window.KZPS.towns[P.town][0] + ')' : ''), total: tot, fits: true }); }
     else if (j) { const [k, t, f] = j[1], pr = Object.assign({}, P, f(P)), tot = r2(listCost(generate(pr, stNow(), ctx, sd, 2).items, ctx));
-      if (tot < cur - 0.99) R.out.push({ k, t: t.replace('{m}', minLbl(pr.maxMin)), total: tot, fits: tot <= P.budget + 0.005 }); }
+      if (tot < cur - 0.99) R.out.push({ k, t: t.replace('{m}', timeLbl(pr.maxMin)), total: tot, fits: tot <= P.budget + 0.005 }); }
     if (jobs.length) { setTimeout(step, 0); return; }
     R.st.sort((a, b) => a.total - b.total); R.out.sort((a, b) => b.fits - a.fits || a.total - b.total);
     R.list = R.st.slice(0, 2).concat(R.out.slice(0, 3)); R.done = true; render();
@@ -1402,7 +1407,7 @@ function setView() {
   return `<h1 class="ptitle">Настройки</h1>
   <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>${P.adults} възрастни, ${P.children} деца</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${town ? esc(town) + ' · ' : ''}${esc(P.store)}</p></div></section>
   <div class="srows">
-  ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${['b', 'l', 'd', 's'].filter(T => slotsOf(P).includes(T)).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${avoidOf(P).length ? 'без: ' + avoidOf(P).map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
+  ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${['b', 'l', 'd', 's'].filter(T => slotsOf(P).includes(T)).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · ${timeLbl(P.maxMin)} · ${avoidOf(P).length ? 'без: ' + avoidOf(P).map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
   ${row('mem', 'people', 'Членове на семейството', memPanel())}
   ${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
   ${isApp() ? '' : row('inst', 'phone', 'Инсталирай на телефона', instPanel())}
@@ -1821,7 +1826,7 @@ document.addEventListener('input', e => {
   if (t.id === 'arphone' || t.id === 'arnote') { UI.ard = UI.ard || { phone: '', note: '' }; UI.ard[t.id === 'arphone' ? 'phone' : 'note'] = t.value; }
   if (t.id === 'town') { const box = $('#townsug'); if (box) { const m = t.value.trim() ? townMatches(t.value) : []; box.innerHTML = m.map(c => `<button type="button" class="tsug" data-act="town" data-v="${esc(c)}">${esc(plLabel(c))}${window.KZPS.towns[c] ? '' : ' <small class="muted">· без магазини в данните, ще покажем най-близките</small>'}</button>`).join(''); } }
   if (t.id === 'budget') { UI.draft.budget = parseFloat(String(t.value).replace(/[^0-9,.]/g, '').replace(',', '.')) || 0; }
-  if (t.id === 'maxmin') { const v = +t.value; UI.draft.maxMin = v >= 60 ? 90 : v; $('#maxv').textContent = 'До ' + minLbl(UI.draft.maxMin) + ' минути'; t.style.setProperty('--p', ((v - 15) / 45 * 100) + '%'); }
+  if (t.id === 'maxmin') { const v = +t.value; UI.draft.maxMin = TIME_STEPS[v]; $('#maxv').textContent = maxTxt(UI.draft.maxMin); t.setAttribute('aria-valuetext', maxTxt(UI.draft.maxMin)); t.style.setProperty('--p', (v / 8 * 100) + '%'); }
   if (t.id === 'flt') { UI.filter = t.value; const pos = t.selectionStart; render(); const n = $('#flt'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
 });
 document.addEventListener('change', e => {
