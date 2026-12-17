@@ -872,6 +872,7 @@ function leftLabel(id, left) { if (left < ING[id].pack * 0.04) return ''; return
 
 // ---------- икони ----------
 const IC = {
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2"/>',
   home: '<path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5"/>',
   clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
@@ -1307,6 +1308,7 @@ function setView() {
   ${row('prof', 'user', 'Моят профил', `<label class="lbl" for="fam">Име на семейството</label><input id="fam" class="inp" maxlength="40" placeholder="Например Семейство Петрови" value="${esc(P.family || '')}"><p class="note">${['b', 'l', 'd', 's'].filter(T => slotsOf(P).includes(T)).map(T => SLOT_NAME[T]).join(', ')} · ${P.diet === 'veg' ? 'Вегетарианска' : P.diet === 'lowcarb' ? 'Нисковъглехидратна' : 'Без диета'} · до ${minLbl(P.maxMin)} мин · ${avoidOf(P).length ? 'без: ' + avoidOf(P).map(k => AVOID_OPTS.find(x => x[0] === k)[1].toLowerCase()).join(', ') : 'без изключени продукти'} · ${P.appliances.length} уреда</p><button class="btn" data-act="editp">Промени въпросника</button><p class="note">Менюто се прави от алгоритъм върху ${Object.keys(REC).length} рецепти, без изкуствен интелект: махат се рецептите с твоите алергени, липсващи уреди и прекалено дълго време, после седмицата се пълни така, че сборът от реалните опаковки да влезе в бюджета.</p>`)}
   ${row('mem', 'people', 'Членове на семейството', memPanel())}
   ${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
+  ${isApp() ? '' : row('inst', 'phone', 'Инсталирай на телефона', instPanel())}
   <button class="mi" data-act="tab" data-v="items">${svg('bag')}<span>Продукти и цени</span>${chev()}</button>
   ${row('shop', 'store', 'Супермаркет и град', `${shopPicker()}<div class="lbl">Всички вериги</div><div class="stores">${STORES.slice(0, -1).map(s => storeTile(s, !P.sid && P.store === s)).join('')}</div><p class="note">Твоят квартален магазин го няма? Собственикът може да го регистрира в сайта: Регистрация → За магазин.</p><p class="note">${P.sid ? 'Цените са въведени от самия магазин.' : sh ? 'Списъкът и бюджетът се смятат по цените на рафта в този обект към ' + K.date.split('-').reverse().join('.') + ' (данни на КЗП).' : 'Избери град и обект, за да са цените точно от твоя магазин.'} Имената на магазините се ползват само описателно, без партньорство.</p>`)}
   ${NET.admin && PROMO.ok ? row('pro', 'coins', 'Реклами' + (PROMO.reqs.some(r => r.status === 'new') ? ` <i class="cnt">${PROMO.reqs.filter(r => r.status === 'new').length}</i>` : ''), proPanel()) : ''}
@@ -1317,6 +1319,17 @@ function setView() {
   </div>`;
 }
 
+// ===== Приложение на телефона (PWA): инсталира се от сайта, без магазин за приложения. =====
+let INST = null;
+const isApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INST = e; render(); });
+window.addEventListener('appinstalled', () => { INST = null; toast('Приложението е инсталирано'); render(); });
+const instPanel = () => isApp() ? '<p class="note">Вече ползваш приложението. Отваря се от иконката на началния екран.</p>'
+  : `<p class="note">Сложи ${BRAND} на началния екран на телефона. Отваря се с едно докосване, на цял екран, като истинско приложение.</p>`
+  + (INST ? `<div class="acts"><button class="btn sm" data-act="install">${svg('download')}Инсталирай</button></div>`
+  : isIOS() ? '<ol class="steps"><li><span>Отвори сайта в <b>Safari</b>.</span></li><li><span>Натисни бутона <b>Сподели</b> (квадратче със стрелка нагоре) долу на екрана.</span></li><li><span>Избери <b>„Добави към началния екран“</b> и после <b>„Добави“</b>.</span></li></ol>'
+  : '<ol class="steps"><li><span>Отвори сайта в <b>Chrome</b>.</span></li><li><span>Натисни менюто <b>⋮</b> горе вдясно.</span></li><li><span>Избери <b>„Инсталиране на приложението“</b> или <b>„Добавяне към началния екран“</b>.</span></li></ol>');
 const accPanel = () => `<p class="note">Влязъл си като <b>${esc(USER ? USER.email : '')}</b>. ${SYNC === 'cloud' ? 'Профилът е запазен. На всяко устройство влизаш със същия имейл и парола.' : SYNC === 'loading' ? 'Зареждам профила…' : SYNC === 'error' ? 'Не успях да запазя профила на сървъра. Ще опитам пак при следващата промяна.' : ''}</p>${UI.chpw ? `<label class="lbl" for="newpw">Нова парола</label><input id="newpw" class="inp" type="password" minlength="8" autocomplete="new-password"><div class="acts"><button class="btn sm" data-act="chpwsave">Запази</button><button class="btn ghost sm" data-act="chpw">Отказ</button></div>` : ''}<div class="acts">${UI.chpw ? '' : '<button class="btn ghost sm" data-act="chpw">Смени паролата</button>'}<button class="btn ghost sm" data-act="logout">${svg('logout')}Изход</button></div><div class="hr"></div><p class="note">Профилът ти се пази в защитена база данни и е достъпен само с твоя имейл и парола. Не го продаваме и не го изпращаме на магазини.</p><div class="acts"><button class="btn ghost sm" data-act="export">${svg('download')}Изтегли моите данни</button></div><p class="fine"><a href="privacy.html">Политика за поверителност</a> · <a href="terms.html">Условия за ползване</a></p>`;
 // Ако още няма членове, ги създаваме от броя възрастни и деца, за да ги допълни човек.
 const defMembers = P => { const L = P.linked || [], lc = L.filter(x => x.r === 'ch').length, ad = Math.max(1, P.adults - (L.length - lc)), ch = Math.max(0, P.children - lc); const m = [{ r: 'me', n: '', av: [] }]; for (let i = 1; i < ad; i++) m.push({ r: i === 1 ? 'sp' : 'ot', n: '', av: [] }); for (let i = 0; i < ch; i++) m.push({ r: 'ch', n: '', av: [] }); return m; };
@@ -1477,7 +1490,7 @@ function memberSetView() {
   return `<h1 class="ptitle">Настройки</h1>
   <section class="prof"><div class="ava"><img src="img/bg/family.webp" alt="Илюстрация на семейство" width="108" height="108"></div><div><h2>${esc(P.family || 'Твоето семейство')}</h2><p>Ти си: ${esc(m.name || relName(m.rel))}</p><p>Бюджет: ${eur(P.budget)} / седмица</p><p>${esc(P.store)}</p></div></section>
   ${hint('people', 'Менюто и списъкът са общи. Главният в семейството ги променя, а ти можеш да предложиш смяна или да отбележиш, че си сготвил ястие.')}
-  <div class="srows">${row('me', 'user', 'Аз в семейството', me)}${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
+  <div class="srows">${row('me', 'user', 'Аз в семейството', me)}${isApp() ? '' : row('inst', 'phone', 'Инсталирай на телефона', instPanel())}${row('acc', 'lock', 'Акаунт и сигурност', accPanel())}
   <button class="mi" data-act="fleave" aria-expanded="${!!UI.fleave}">${svg('people')}<span>Напусни семейството</span>${chev()}</button>${UI.fleave ? `<div class="mpanel"><div class="warn">Вече няма да виждаш менюто и списъка на семейството. Можеш да се върнеш пак с кода на семейството.<div class="acts"><button class="btn danger sm" data-act="fleaveyes">Напусни</button><button class="btn ghost sm" data-act="fleaveno">Отказ</button></div></div></div>` : ''}
   <button class="mi" data-act="logout">${svg('logout')}<span>Изход</span></button>
   <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги и те маха от семейството.<div class="acts">${holdBtn()}<button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
@@ -1669,6 +1682,7 @@ document.addEventListener('click', e => {
     case 'store': { const T = (UI.wizard || !S.profile) ? d : P; delete T.sid; T.store = v; const sl = (window.KZPS && window.KZPS.chains[v] || []).filter(s => s[1] === T.town); T.shop = sl.length ? bestShop(v, T.town)[0] : ''; S.plan && save(); break; }
     case 'addstore': { const n = ($('#newstore').value || '').trim().slice(0, 24); const all = STORES.concat(S.customStores || []); if (!n) { toast('Въведи име на магазина'); return; } if (all.some(s => s.toLowerCase() === n.toLowerCase())) { toast('Този магазин вече го има'); return; } (S.customStores = S.customStores || []).push(n); P.store = n; save(); break; }
     case 'pan2': tgl(P.pantry, v); save(); break;
+    case 'install': if (INST) { const ev = INST; INST = null; ev.prompt(); ev.userChoice.then(() => render()).catch(() => {}); } return;
     case 'bopen': UI.bsheet = v; loadBrands(P.store); break;
     case 'bclose': UI.bsheet = null; break;
     case 'bpick': { const id = UI.bsheet, x = +v >= 0 && BRANDS[P.store] ? (BRANDS[P.store].items[id] || [])[+v] : null; P.brand = P.brand || {};
@@ -1727,5 +1741,7 @@ function copyList() {
 render();
 initAuth();
 fetch('kzp-stores.json').then(r => r.json()).then(j => { window.KZPS = j; render(); }).catch(() => {});
+// Приложение на телефона (виж sw.js).
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Натискане на „Виж повече“ или „Обади се“ в реклама.
 document.addEventListener('click', e => { const a = e.target.closest('[data-pclick]'); if (a) promoHit(a.dataset.pclick, true); }, true);

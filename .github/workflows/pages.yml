@@ -27,7 +27,7 @@ jobs:
       - name: Подготви файловете на сайта
         run: |
           mkdir -p _site/vendor
-          cp index.html app.js config.js kzp-prices.js kzp-stores.json places.json recipes-extra.js _site/
+          cp index.html app.js config.js manifest.webmanifest sw.js kzp-prices.js kzp-stores.json places.json recipes-extra.js _site/
           cp vendor/*.js _site/vendor/
           cp -r img fonts kzp-brands _site/
           cp privacy.html terms.html legal.css places-LICENSE.txt _site/
