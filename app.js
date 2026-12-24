@@ -384,8 +384,13 @@ function okFor(r, slot, day, pr){
   return true;
 }
 
+// Колко са разпространени ястията у нас: класиките, които всеки готви, излизат по-често,
+// а по-рядко готвените (попара, ориз с грах и подобни) само когато друго не става.
+const POP_TOP = new Set('b3,b6,b7,b9,r1,r2,r3,r4,r5,r6,r9,r10,r11,r12,r13,r16,r18,r21,r27,r28,r29,r31,r33,r37,r38,r39,r41,m10,m11,m12,m14,m15,m16,m17,m19,m20,m21,q1,q5,q10,q11,q12,q13,q14,q15,q16,q18,q22,q23,z8,z9,z14,z15,z16,z23,y1,y3,y5,y7,y8,y12,y13,y14,y19,y20,y22,y23,y27,y29'.split(','));
+const POP_LOW = new Set('q2,z21,k6,k18,k10,k17,k9,r34,r15,r35,q35,k4,z26,z27,z4,z40,y21,m18'.split(','));
+const popScore = id => POP_TOP.has(id) ? 1.2 : POP_LOW.has(id) ? -2.5 : 0;
 function scoreBase(r, st, pr, plan, idx, rand){
-  let s = 0;
+  let s = popScore(r.id);
   if (st.fav[r.id]) s += 2;
   if (st.rating[r.id]) s += (st.rating[r.id] - 3) * 0.7;
   if (st.prevIds.includes(r.id)) s -= 2;
