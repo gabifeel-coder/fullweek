@@ -1714,6 +1714,11 @@ const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Ос
 // Откъде е рецептата: изисква се от лиценза CC BY-SA 4.0 на Уикикниги.
 function srcNote(r) {
   if (!r.src) return '';
+  const lic = `<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 4.0</a>`;
+  if (r.src.startsWith('wp:')) {
+    const t = r.src.slice(3), w = 'https://bg.wikipedia.org/wiki/' + encodeURIComponent(t.replace(/ /g, '_'));
+    return `<p class="srcn">Начинът на приготвяне е по статията „${esc(t)}“ в <a href="${w}" target="_blank" rel="noopener">Уикипедия</a> (лиценз ${lic}). Количествата са сметнати от нас за 4 порции.</p>`;
+  }
   const u = 'https://en.wikibooks.org/wiki/Cookbook:' + encodeURIComponent(r.src.replace(/ /g, '_'));
   return `<p class="srcn">Рецептата е по „${esc(r.src)}“ от <a href="${u}" target="_blank" rel="noopener">Уикикниги</a> (лиценз <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 4.0</a>). Преведена е на български и количествата са за продуктите в магазините у нас.</p>`;
 }
