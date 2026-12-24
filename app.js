@@ -225,9 +225,12 @@ const REC_RAW = [
  ['m20','Пилешко със сметана и картофи на фурна','d',60,['фурна'],[['pf',600],['kt',800],['sm',200],['ch',10],['pd',3],['sl',5]],['Загрей фурната на 200 °C.','Обели картофите и ги нарежи на кръгчета. Нарежи пилешкото на ленти.','Смеси сметаната със смачкания чесън, червения пипер, сол и 100 мл вода.','Подреди в тава ред картофи, ред пиле и пак картофи.','Залей със сметановата смес.','Покрий с фолио и печи 35 минути, после махни фолиото и печи още 15–20 минути до златисто.']],
  ['m21','Макарони с кайма','ld',30,['котлон'],[['mk',400],['km',400],['lk',100],['ts',150],['ol',20],['pd',5],['sl',5]],['Свари макароните в подсолена вода според указанието на опаковката. Отцеди ги.','Докато се варят, нарежи лука на ситно и го задуши в олиото 3 минути.','Добави каймата и я пържи 6–8 минути, като я разбиваш.','Сложи доматеното пюре, червения пипер, сол и 150 мл вода и вари 10 минути.','Смеси соса с макароните.','Поднеси, по желание с настъргано сирене отгоре.']]
 ].concat((window.FW_EXTRA && window.FW_EXTRA.rec) || []).filter(a => !REC_OFF.has(a[0]));
+// Рецепти по Уикикниги (CC BY-SA 4.0): заместват нашия текст за същото ястие или добавят ново.
+const REC_SRC = (window.FW_SRC && window.FW_SRC.src) || {};
+((window.FW_SRC && window.FW_SRC.rec) || []).forEach(a => { const i = REC_RAW.findIndex(x => x[0] === a[0]); if (i >= 0) REC_RAW[i] = a; else REC_RAW.push(a); });
 const REC = {};
 const CUIS_FIX = { r7:'Италия', r17:'Италия', r23:'Италия', r24:'Италия', r25:'Китай', r32:'САЩ', r36:'Европа', b2:'България', a3:'Китай' };
-REC_RAW.forEach(a => { REC[a[0]] = { id:a[0], title:a[1], slots:a[2], min:a[3], ap:a[4], ing:a[5], steps:a[6], cuisine: ({ 'Азия': 'Китай' })[a[7]] || a[7] || CUIS_FIX[a[0]] || 'България' }; });
+REC_RAW.forEach(a => { REC[a[0]] = { id:a[0], title:a[1], slots:a[2], min:a[3], ap:a[4], ing:a[5], steps:a[6], src: REC_SRC[a[0]] || '', cuisine: ({ 'Азия': 'Китай' })[a[7]] || a[7] || CUIS_FIX[a[0]] || 'България' }; });
 // Кухня по държави: за цялата седмица или за всеки ден поотделно (P.cz = 7 държави, '' = смесено)
 const CZ = ['България', 'Италия', 'Гърция', 'Испания', 'Франция', 'Унгария', 'Полша', 'Англия', 'Мексико', 'САЩ', 'Китай', 'Япония', 'Тайланд', 'Индия', 'Мароко', 'Близък изток'];
 const czArr = pr => pr && Array.isArray(pr.cz) && pr.cz.length === 7 ? pr.cz : Array(7).fill(({ bg: 'България', it: 'Италия' })[pr && pr.cuisine] || '');
@@ -1708,12 +1711,18 @@ function shopAppView() {
 
 // ---------- рецепта ----------
 const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Основно ястие', s: 'Снакс' };
+// Откъде е рецептата: изисква се от лиценза CC BY-SA 4.0 на Уикикниги.
+function srcNote(r) {
+  if (!r.src) return '';
+  const u = 'https://en.wikibooks.org/wiki/Cookbook:' + encodeURIComponent(r.src.replace(/ /g, '_'));
+  return `<p class="srcn">Рецептата е по „${esc(r.src)}“ от <a href="${u}" target="_blank" rel="noopener">Уикикниги</a> (лиценз <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 4.0</a>). Преведена е на български и количествата са за продуктите в магазините у нас.</p>`;
+}
 function sheetView() {
   const it = S.plan.items[UI.open]; if (!it) return '';
   const isAd = !!(UI.oad && it.ad && REC[it.ad]), r = REC[isAd ? it.ad : it.rid], ctx = ctxNow(), pc = portionCost(r, ctx), rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
   const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['celery', 'целина'], ['mustard', 'синап'], ['crustaceans', 'ракообразни'], ['molluscs', 'мекотели'], ['lupin', 'лупина'], ['sulphites', 'сулфити'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
   const info = `<p class="note">${fl.length ? 'Съдържа: ' + fl.join(', ') + '. ' : ''}Проверявай етикетите на продуктите.${r.rare.length ? ' По-специфични продукти: ' + r.rare.map(i => ING[i].name.toLowerCase()).join(', ') + '.' : ''}</p><p class="note">Уреди: ${r.ap.map(a => esc(APP_NAME[a] || a)).join(', ') || 'без специални'}. Хранителните стойности са на порция за един човек, ориентировъчно.</p>`;
-  const body = tab === 's' ? `<ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>`
+  const body = tab === 's' ? `<ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>${srcNote(r)}`
     : `<h3>Продукти <span class="n">(за ${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>${info}`;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.title)}"><div class="sheet-in">
   <header class="top shtop"><button class="ib" data-act="close" aria-label="Затвори">${svg('back')}</button><span></span><button class="ib hb" data-act="fav" data-v="${r.id}" aria-pressed="${fv}" aria-label="Любима">${svg('heart', fv)}</button></header>
