@@ -134,7 +134,7 @@ window.FW_SRC = {
   wen12: 'Sincronizada (Fried Ham and Cheese Tortilla Sandwich)', wen13: 'Tagliatelle Bake', wen14: 'Caponata (Sicilian Eggplant and Vegetables)', wen15: 'Spicy Mexican Omelet',
   wen16: 'Yuvarlak (Greek Meatballs)', wen17: 'Chicken Madras', wen18: 'Italian Chicken Rolls', wen19: 'Kovaim (Hungarian Cheese Dumplings)', wbg32: 'bw:Готварска книга: Тулумбички', wbg33: 'bw:Готварска книга: Меденки',
   wen20: 'Lentils and Rice (Mjeddrah)', wen21: 'Koshary (Egyptian Pasta Salad with Rice and Lentils)', wen22: 'Caprese Salad', wen23: 'Niçoise Salad', wen24: 'Baked Chicken with Onions, Sumac and Allspice (Musakhan)', wen25: 'Fresh Mozzarella Bruschetta', wen26: 'Kedgeree (Rice and Smoked Fish)',
-  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge'
+  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries'
  },
  rec: [
  ['r29','Супа топчета','l',85,['котлон'],[['km',450],['ri',75],['bra',30],['lk',100],['cu',150],['mr',150],['dm',300],['mgd',1],['ya',1],['lm',1],['pd',5],['sl',8]],[
@@ -2960,6 +2960,27 @@ window.FW_SRC = {
   'Бъркай на всяка минута. След 5 минути махни капака, разбъркай добре и добави млякото.',
   'Бъркай, докато се смеси напълно.',
   'Сервирай с нарязан банан (по рецептата към кашата може да се добавят банани, ябълки, фурми, масло или канела) и щипка сол.'
+ ],'България'],
+ ['m15','Пълнени тиквички със спанак и гъби','ld',60,['котлон','фурна'],[['tk',1200],['zt',45],['sp',280],['lk',200],['gb',250],['ya',2],['sl',4],['pd',2],['ch',20]],[
+  'Загрей фурната на 180 °C.',
+  'Отрежи краищата на 6 тиквички и ги вари под капак 5 минути. Отцеди ги и ги покрий.',
+  'Разрежи ги наполовина по дължина.',
+  'Издълбай средата, като оставиш стена около 0,75 см. Нарежи издълбаната част.',
+  'Загрей зехтина в тиган.',
+  'Задуши издълбаната тиквичка, размразения и отцеден спанак, ситно нарязания лук и чесъна 5 минути.',
+  'Добави ситно нарязаните гъби и задуши още 3 минути.',
+  'Махни от огъня, добави леко разбитите яйца, сол и черен пипер и разбъркай добре.',
+  'Напълни с лъжица тиквичките и поръси с червен пипер.',
+  'Печи 30 минути.'
+ ],'България'],
+ ['z11','Пържени картофки','s',40,['котлон'],[['kt',1000],['ol',500],['sl',5]],[
+  'Обели картофите и ги нарежи на тънки ивици.',
+  'Измий ги добре с вода, за да махнеш излишното нишесте.',
+  'Сложи ги в тенджера с вода и ги вари на тих огън около 15 минути.',
+  'Отцеди ги и ги подсуши добре.',
+  'Пържи ги в олио, загрято до 175 °C, 4–5 минути, докато станат светлозлатисти и хрупкави.',
+  'Извади ги в чиния с хартиени кърпи, за да попият мазнината.',
+  'Посоли и разтръскай, за да се осолят равномерно. Вместо кетчуп може с майонеза, сос или сол и оцет.'
  ],'България']
  ]
 };
