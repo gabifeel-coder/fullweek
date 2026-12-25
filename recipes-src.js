@@ -134,7 +134,7 @@ window.FW_SRC = {
   wen12: 'Sincronizada (Fried Ham and Cheese Tortilla Sandwich)', wen13: 'Tagliatelle Bake', wen14: 'Caponata (Sicilian Eggplant and Vegetables)', wen15: 'Spicy Mexican Omelet',
   wen16: 'Yuvarlak (Greek Meatballs)', wen17: 'Chicken Madras', wen18: 'Italian Chicken Rolls', wen19: 'Kovaim (Hungarian Cheese Dumplings)', wbg32: 'bw:Готварска книга: Тулумбички', wbg33: 'bw:Готварска книга: Меденки',
   wen20: 'Lentils and Rice (Mjeddrah)', wen21: 'Koshary (Egyptian Pasta Salad with Rice and Lentils)', wen22: 'Caprese Salad', wen23: 'Niçoise Salad', wen24: 'Baked Chicken with Onions, Sumac and Allspice (Musakhan)', wen25: 'Fresh Mozzarella Bruschetta', wen26: 'Kedgeree (Rice and Smoked Fish)',
-  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries'
+  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries', mi11: 'en:Stuffed squash', es15: 'en:Garlic soup'
  },
  rec: [
  ['r29','Супа топчета','l',85,['котлон'],[['km',450],['ri',75],['bra',30],['lk',100],['cu',150],['mr',150],['dm',300],['mgd',1],['ya',1],['lm',1],['pd',5],['sl',8]],[
@@ -2981,6 +2981,21 @@ window.FW_SRC = {
   'Пържи ги в олио, загрято до 175 °C, 4–5 минути, докато станат светлозлатисти и хрупкави.',
   'Извади ги в чиния с хартиени кърпи, за да попият мазнината.',
   'Посоли и разтръскай, за да се осолят равномерно. Вместо кетчуп може с майонеза, сос или сол и оцет.'
- ],'България']
+ ],'България'],
+ ['mi11','Куса махши (пълнени тиквички с ориз и кайма в доматен сос)','d',80,['котлон'],[['tk',1200],['km',400],['ri',150],['mgd',1],['kpr',1],['cm',2],['sl',10],['pd',3],['kd',800],['ch',15],['zt',30]],[
+  'Изрежи дръжките на тиквичките и ги издълбай отвътре, като махнеш семената и средата.',
+  'Смеси ориза (кръглозърнест) със суровата кайма, ситно нарязаните магданоз, копър и пресен кориандър, кимиона, смления кориандър, солта и черния пипер. В постния вариант плънката е само ориз с билки и подправки.',
+  'Напълни тиквичките с плънката.',
+  'Направи подправен доматен сос от доматите, смачкания чесън, зехтина и малко вода и подреди тиквичките в него.',
+  'Вари ги леко на слаб огън, докато оризът поеме течността и тиквичките омекнат.',
+  'Вариантът с месо се поднася горещ като основно ястие, а постният – на стайна температура или леко топъл.'
+ ],'Близък изток'],
+ ['es15','Сопа де ахо (кастилска супа с чесън, хляб и яйце)','l',40,['котлон'],[['hl',200],['ch',25],['pd',3],['sl',8],['ya',4]],[
+  'Нарежи стария хляб на филийки, а чесъна на ситно.',
+  'Сложи хляба, чесъна и червения пипер в тенджера и налей около 1,5 л вода. Посоли.',
+  'Вари бавно на слаб огън, докато супата стане гъста колкото искаш.',
+  'При сервиране разбий в супата сурово яйце. В някои краища белтъците се разбиват в супата, както при супата с яйце.',
+  'В другия традиционен вариант хлябът и яйцето се варят (поширано) в пилешки бульон с чесън и малко шери.'
+ ],'Испания']
  ]
 };
