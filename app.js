@@ -301,7 +301,10 @@ const r2 = n => Math.round(n * 100) / 100;
 
 // Анализ на рецептите: флагове, хранителни стойности на порция, основен продукт
 function analyze(){
-  for (const r of Object.values(REC)) {
+  for (const r of Object.values(REC)) anaOne(r);
+}
+function anaOne(r){
+  {
     const fl = new Set(); let k=0,p=0,c=0,f=0;
     for (const [id,q] of r.ing) {
       const g = ING[id]; g.flags.forEach(x => fl.add(x));
@@ -319,6 +322,31 @@ function analyze(){
   }
 }
 analyze();
+
+// ===== Моите рецепти: всеки си записва свои рецепти. Пазят се в профила (S.own) и по желание влизат в менюто. =====
+// Продуктите се избират от списъка в приложението, за да има истинска цена от „Колко струва“ и алергени.
+const OWN_MAX = 100;
+let OWN_REF = null;
+const OWN_NONE = Object.freeze([]);
+const ownOk = o => !!o && typeof o === 'object' && /^own\d{1,6}$/.test(o.id) && typeof o.t === 'string' && o.t.trim().length > 1 && typeof o.sl === 'string' && /^[blds]{1,4}$/.test(o.sl)
+  && Array.isArray(o.ing) && o.ing.some(x => Array.isArray(x) && ING[x[0]] && +x[1] > 0) && Array.isArray(o.st) && Array.isArray(o.ap);
+function ownRec(o){
+  const pp = Math.max(1, Math.min(20, Math.round(+o.pp) || 4)), k = 4 / pp;
+  const r = { id: o.id, title: o.t.trim().slice(0, 80), slots: o.sl, min: Math.max(1, Math.min(600, Math.round(+o.min) || 30)), ap: o.ap.filter(a => APPLIANCES.includes(a)),
+    ing: o.ing.filter(x => Array.isArray(x) && ING[x[0]] && +x[1] > 0).slice(0, 40).map(([id, q]) => [id, Math.min(+q, 20000) * k]),
+    steps: o.st.map(x => String(x).trim().slice(0, 500)).filter(Boolean).slice(0, 40), src: '', cuisine: 'Моя рецепта', own: true, on: o.on !== false, rare: [] };
+  anaOne(r);
+  return r;
+}
+// Слага рецептите на човека в REC (и маха изтритите). Вика се, когато S.own е друг масив (смяна, вход, ново зареждане).
+function ownSync(){
+  const L = Array.isArray(S.own) ? S.own : OWN_NONE;
+  if (L === OWN_REF) return;
+  OWN_REF = L;
+  for (const id in REC) if (REC[id].own) delete REC[id];
+  for (const o of L.slice(0, OWN_MAX)) if (ownOk(o)) REC[o.id] = ownRec(o);
+  SOFT.clear();
+}
 
 // Контекст: цени (с корекции от потребителя) и килер
 function mkCtx(profile, priceOver){
@@ -395,7 +423,8 @@ function softPr(pr, slot, day){
 // Всички ограничения без хранението (за добавките към ястие)
 function okFor(r, slot, day, pr){
   if (slot === 's' && !snkOf(pr).includes(isReady(r) ? 'r' : 'h')) return false;
-  if (pr.world === false && r.cuisine !== 'България' && r.cuisine !== cuisOn(pr, day)) return false;
+  if (r.own && !r.on) return false;
+  if (pr.world === false && !r.own && r.cuisine !== 'България' && r.cuisine !== cuisOn(pr, day)) return false;
   if (pr.common !== false && r.rare.length) return false;
   for (const a of avoidOf(pr)) if (r.flags.has(a)) return false;
   if (pr.diet === 'veg' && !r.veg) return false;
@@ -412,6 +441,7 @@ const POP_LOW = new Set('q2,z21,k6,k18,k10,k17,k9,r34,r15,r35,q35,k4,z26,z27,z4,
 const popScore = id => POP_TOP.has(id) ? 1.2 : POP_LOW.has(id) ? -2.5 : 0;
 function scoreBase(r, st, pr, plan, idx, rand){
   let s = popScore(r.id);
+  if (r.own) s += 1.5; // своите рецепти човек ги готви: излизат по-често
   if (st.fav[r.id]) s += 2;
   if (st.rating[r.id]) s += (st.rating[r.id] - 3) * 0.7;
   if (st.prevIds.includes(r.id)) s -= 2;
@@ -448,6 +478,7 @@ const sameNear = (r, items, it) => items.some(o => o !== it && o.rid === r.id &&
 
 // Ако менюто излезе над бюджета, пробваме още няколко подреждания и взимаме най-евтиното.
 function generate(pr, st, ctx, seed, tries = 4){
+  ownSync();
   const one = (p2, sd) => { const pl = genOnce(p2, st, ctx, sd); if (listCost(pl.items, ctx) > pr.budget + 1e-9) repair(pl, pr, st, ctx, 3); dropAds(pl, pr, ctx); return pl; };
   let best = one(pr, seed), bc = listCost(best.items, ctx);
   for (let k = 1; k < tries && bc > pr.budget + 1e-9; k++) {
@@ -771,6 +802,7 @@ const waitMembers = () => FAM.list.filter(m => m.status === 'pending');
 const planKey = items => JSON.stringify((items || []).map(i => [i.day, i.slot, i.rid, i.p, i.ad || '']));
 function sendFamily() { S.sent = { at: Date.now(), items: S.plan.items.map(i => { const x = Object.assign({}, i); delete x.ck; return x; }) }; save(); pushState(true); }
 function memberPlan() {
+  ownSync();
   if (!FAM.mine || !S.profile) return;
   if (!S.sent || !S.sent.items) { S.plan = null; return; }
   const live = (S.plan && S.plan.items) || [];
@@ -1662,10 +1694,104 @@ function setView() {
   ${row('shop', 'cart', 'Супермаркет' + S2(esc(STORE_LBL[P.store] || P.store) + (town ? ' · ' + esc(town) : '')), `${shopPicker()}<div class="lbl">Всички вериги</div><div class="stores">${STORES.slice(0, -1).map(s => storeTile(s, !P.sid && P.store === s)).join('')}</div><p class="note">Твоят квартален магазин го няма? Собственикът може да го регистрира в сайта: Регистрация → За магазин.</p><p class="note">${P.sid ? 'Цените са въведени от самия магазин.' : sh ? 'Списъкът и бюджетът се смятат по цените на рафта в този обект към ' + K.date.split('-').reverse().join('.') + ' (данни на КЗП).' : 'Избери град и обект, за да са цените точно от твоя магазин.'} Имената на магазините се ползват само описателно, без партньорство.</p>`)}
   ${NET.admin && PROMO.ok ? row('pro', 'coins', 'Реклами' + (PROMO.reqs.some(r => r.status === 'new') ? ` <i class="cnt">${PROMO.reqs.filter(r => r.status === 'new').length}</i>` : ''), proPanel()) : ''}
   ${NET.admin ? row('adm', 'shield', 'Магазини за одобрение' + (NET.shops.some(x => x.status === 'pending') ? ` <i class="cnt">${NET.shops.filter(x => x.status === 'pending').length}</i>` : ''), admPanel()) : ''}
+  ${row('own', 'plate', 'Моите рецепти' + S2(ownN() ? ownN() + (ownN() === 1 ? ' рецепта' : ' рецепти') : 'Запиши си свои рецепти'), ownPanel())}
   ${row('fav', 'heart', 'Любими рецепти' + S2(`Запазени рецепти (${favs.length})`), `<p class="note">${favs.length ? esc(favs.join(' · ')) : 'Още нямаш любими. Натисни „Любима“ на рецепта.'}</p><p class="note">${Object.keys(S.rating).length} оценени рецепти. Любимите и оценките влияят на следващите менюта.</p>`, ' heart')}
   <button class="mi" data-act="logout">${svg('logout')}<span>Изход${mail ? S2(esc(mail)) : ''}</span></button>
   <button class="mi red" data-act="reset" aria-expanded="${!!UI.confirmReset}">${svg('trash')}<span>Изтрий профила</span>${chev()}</button>${UI.confirmReset ? `<div class="mpanel"><div class="warn">Това изтрива акаунта ти завинаги: профила, плана, любимите и твоите цени.<div class="acts">${holdBtn()}<button class="btn ghost sm" data-act="resetno">Отказ</button></div></div></div>` : ''}
   </div><p class="legal sfoot"><a href="privacy.html">Поверителност</a> · <a href="terms.html">Условия</a><br><span>${BRAND}</span></p>`;
+}
+
+// ---------- моите рецепти ----------
+const ownN = () => (S.own || []).filter(o => REC[o.id] && REC[o.id].own).length;
+const avName = k => (AVOID_OPTS.find(o => o[0] === k) || ['', k])[1].toLowerCase();
+// Твърди причини рецептата да не става за семейството: алергии, диета, уреди
+function ownBlock(r, P){
+  const av = avoidOf(P).filter(a => r.flags.has(a));
+  if (av.length) return 'съдържа ' + av.map(avName).join(', ') + ', а в семейството някой не трябва да яде това';
+  if (P.diet === 'veg' && !r.veg) return 'има месо или риба, а менюто е вегетарианско';
+  if (P.diet === 'lowcarb' && !r.lowcarb) return 'има много въглехидрати за нисковъглехидратната диета';
+  const ap = r.ap.filter(a => !P.appliances.includes(a));
+  if (ap.length) return 'нужен е уред, който не си отбелязал: ' + ap.map(a => (APP_NAME[a] || a).toLowerCase()).join(', ');
+  return '';
+}
+// Защо рецептата няма да излиза в менюто (празно, ако излиза)
+function ownWhy(r, P){
+  if (!r.on) return 'Не я слагам сам в менюто (изключено е). Можеш да я сложиш ръчно.';
+  const b = ownBlock(r, P); if (b) return 'Не влиза в менюто: ' + b + '.';
+  if (!r.slots.split('').some(T => slotsOf(P).includes(T))) return 'Не влиза в менюто: в профила ти няма ' + r.slots.split('').map(T => SLOT_NAME[T].toLowerCase()).join(' или ') + '.';
+  if (r.min > P.maxMin) return P.wkLong ? 'Влиза в менюто само събота и неделя: готви се ' + r.min + ' мин, а през седмицата избраното време е ' + maxTxt(P.maxMin).toLowerCase() + '.' : 'Не влиза в менюто: готви се ' + r.min + ' мин, а избраното време е ' + maxTxt(P.maxMin).toLowerCase() + '.';
+  return '';
+}
+function ownPanel(){
+  const P = S.profile, ctx = ctxNow(), L = (S.own || []).map(o => REC[o.id]).filter(r => r && r.own);
+  let h = '<p class="note">Запиши ястията, които готвиш вкъщи. Продуктите избираш от списъка на приложението, за да се смята цената по „Колко струва“ и да се пазят алергиите. Рецептите ти излизат в менюто по-често от другите. Виждат ги и хората, които си приел в семейството.</p>';
+  h += L.map(r => { const why = ownWhy(r, P);
+    return `<div class="ownc"><div class="otx"><b>${esc(r.title)}</b><small>${r.slots.split('').map(T => SLOT_NAME[T]).join(', ')} · ${r.min} мин · ${eur(portionCost(r, ctx))} / порция</small>${why ? `<small class="owhy">${esc(why)}</small>` : ''}</div>
+    <div class="acts"><button class="btn sm" data-act="ownput" data-v="${r.id}">Сложи днес</button><button class="btn ghost sm" data-act="ownedit" data-v="${r.id}">Промени</button>${UI.odel === r.id ? `<button class="btn danger sm" data-act="owndelyes" data-v="${r.id}">Изтрий завинаги</button><button class="btn ghost sm" data-act="owndelno">Не</button>` : `<button class="btn ghost sm" data-act="owndel" data-v="${r.id}">Изтрий</button>`}</div></div>`; }).join('');
+  return h + (L.length < OWN_MAX ? `<div class="acts"><button class="btn sm" data-act="ownnew">+ Нова рецепта</button></div>` : `<p class="note">Стигна до ${OWN_MAX} рецепти. Изтрий някоя, за да добавиш нова.</p>`);
+}
+const ownUnit = id => ING[id].unit;
+const ownSug = q => { q = q.trim().toLowerCase(); if (!q) return ''; const have = new Set(UI.oed.ing.map(x => x[0]));
+  const m = Object.values(ING).filter(g => !have.has(g.id) && g.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.length - b.name.length).slice(0, 8);
+  return m.length ? m.map(g => `<button type="button" class="tsug" data-act="oeadd" data-v="${g.id}">${esc(g.name)} <small class="muted">· ${esc(g.unit)}</small></button>`).join('') : '<p class="note">Няма такъв продукт в списъка. Опитай с друга дума, например „месо“ вместо „свинско“.</p>'; };
+function ownEdView(){
+  const d = UI.oed, P = S.profile, aps = APP_INFO.filter(a => P.appliances.includes(a[0]) || d.ap.includes(a[0]));
+  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${d.id ? 'Промени рецептата' : 'Нова рецепта'}"><div class="sheet-in oed">
+  <header class="top shtop"><button class="ib" data-act="oecancel" aria-label="Затвори">${svg('back')}</button><span></span><span></span></header>
+  <h1>${d.id ? 'Промени рецептата' : 'Нова рецепта'}</h1>
+  <label class="lbl" for="oet">Име на ястието</label><input id="oet" class="inp" maxlength="80" placeholder="Например Мусака на баба" value="${esc(d.t)}">
+  <div class="lbl">За кое хранене е</div><div class="chips">${['b', 'l', 'd', 's'].map(T => chip(d.sl.includes(T), 'oesl', T, SLOT_NAME[T])).join('')}</div>
+  <div class="ogrid"><div><label class="lbl" for="oemin">Време за готвене (мин)</label><input id="oemin" class="inp" inputmode="numeric" maxlength="3" value="${esc(String(d.min))}"></div><div><label class="lbl" for="oepp">Колко порции става</label><input id="oepp" class="inp" inputmode="numeric" maxlength="2" value="${esc(String(d.pp))}"></div></div>
+  <div class="lbl">Продукти <span class="muted">(количествата за ${esc(String(d.pp || 4))} порции)</span></div>
+  ${d.ing.length ? `<div class="oings">${d.ing.map(([id, q], i) => `<div class="oing"><span class="onm">${esc(ING[id].name)}</span><input class="inp oq" inputmode="decimal" maxlength="7" data-oq="${i}" value="${esc(String(q))}" aria-label="Количество: ${esc(ingName(id))}"><span class="ou">${esc(ownUnit(id))}</span><button class="ib" data-act="oedel" data-i="${i}" aria-label="Махни ${esc(ingName(id))}">${svg('x')}</button></div>`).join('')}</div>` : '<p class="note">Още няма продукти. Потърси ги отдолу.</p>'}
+  <div class="ifield">${svg('search')}<input id="oeq" class="inp" autocomplete="off" maxlength="40" placeholder="Добави продукт, например кайма" aria-label="Търси продукт" value="${esc(d.q || '')}"></div><div id="oesug" class="tsugs">${ownSug(d.q || '')}</div>
+  <p class="note">Сол, олио и подправки също се пишат, ако ги има в рецептата. Продукт, който го няма в списъка, напиши в стъпките.</p>
+  <label class="lbl" for="oest">Как се приготвя <span class="muted">(всяка стъпка на нов ред)</span></label><textarea id="oest" class="inp" rows="7" maxlength="6000" placeholder="Нарежи лука и го запържи.&#10;Добави каймата и разбъркай.">${esc(d.st)}</textarea>
+  ${aps.length ? `<div class="lbl">Нужни уреди</div><div class="chips">${aps.map(a => chip(d.ap.includes(a[0]), 'oeap', a[0], a[1])).join('')}</div>` : ''}
+  <div class="card"><label class="row between lbl" for="oeon">Слагай я сама в менюто<input id="oeon" type="checkbox" class="sw" ${d.on ? 'checked' : ''}></label></div>
+  <div class="acts"><button class="btn" data-act="oesave">${svg('check')}Запази</button><button class="btn ghost" data-act="oecancel">Откажи</button></div>
+  </div></div>`;
+}
+const ownDraft = o => o ? { id: o.id, t: o.t, sl: o.sl.split(''), min: o.min, pp: o.pp || 4, ap: o.ap.slice(), ing: o.ing.map(x => [x[0], x[1]]), st: o.st.join('\n'), on: o.on !== false, q: '' }
+  : { id: null, t: '', sl: ['l', 'd'], min: 30, pp: 4, ap: S.profile.appliances.includes('котлон') ? ['котлон'] : [], ing: [], st: '', on: true, q: '' };
+const numIn = v => parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+// Проверява и записва рецептата. Връща текст на грешка или '' при успех.
+function ownSave(){
+  const d = UI.oed, t = d.t.trim().replace(/\s+/g, ' ');
+  if (t.length < 2) return 'Напиши име на ястието.';
+  if (!d.sl.length) return 'Избери поне едно хранене.';
+  const min = Math.round(numIn(d.min)), pp = Math.round(numIn(d.pp));
+  if (!(min >= 1 && min <= 600)) return 'Времето за готвене трябва да е между 1 и 600 минути.';
+  if (!(pp >= 1 && pp <= 20)) return 'Порциите трябва да са между 1 и 20.';
+  if (!d.ing.length) return 'Добави поне един продукт.';
+  const ing = [];
+  for (const [id, q] of d.ing) { const v = numIn(q); if (!(v > 0 && v <= (ownUnit(id) === 'бр' ? 200 : 20000))) return 'Провери количеството на „' + ingName(id) + '“.'; ing.push([id, Math.round(v * 100) / 100]); }
+  const st = d.st.split('\n').map(x => x.trim().slice(0, 500)).filter(Boolean).slice(0, 40);
+  if (!st.length) return 'Напиши как се приготвя.';
+  const L = (S.own || []).slice();
+  let id = d.id;
+  if (!id) { if (L.length >= OWN_MAX) return 'Стигна до ' + OWN_MAX + ' рецепти.'; id = 'own' + (L.reduce((m, o) => Math.max(m, +String(o.id).slice(3) || 0), 0) + 1); }
+  const o = { id, t: t.slice(0, 80), sl: ['b', 'l', 'd', 's'].filter(T => d.sl.includes(T)).join(''), min, pp, ap: d.ap.filter(a => APPLIANCES.includes(a)), ing, st, on: !!d.on };
+  const k = L.findIndex(x => x.id === id);
+  if (k >= 0) L[k] = o; else L.push(o);
+  // Профилът в базата е до около 200 KB: оставяме място и за менюто, цените и другото
+  if (new TextEncoder().encode(JSON.stringify(L)).length > 90000) return 'Рецептите ти заемат твърде много място. Съкрати стъпките или изтрий някоя стара рецепта.';
+  S.own = L; // нов масив: ownSync ще обнови рецептите
+  return '';
+}
+// Слага рецептата в менюто за избрания ден на първото подходящо хранене
+function ownPut(id){
+  const r = REC[id], P = S.profile; if (!r || !S.plan) return;
+  const b = ownBlock(r, P); if (b) { toast('Не мога да я сложа: ' + b + '.'); return; }
+  const day = curDay(), T = ['l', 'd', 'b', 's'].find(x => r.slots.includes(x) && slotsOf(P).includes(x));
+  if (!T) { toast('В профила ти няма ' + r.slots.split('').map(x => SLOT_NAME[x].toLowerCase()).join(' или ') + '. Добави го от „Моят профил“.'); return; }
+  const idx = S.plan.items.findIndex(x => x.day === day && x.slot === T), c0 = listCost(S.plan.items, ctxNow());
+  if (idx < 0) S.plan.items.push({ day, slot: T, rid: id, p: household(P) }); else { S.plan.items[idx] = Object.assign({}, S.plan.items[idx], { rid: id }); delete S.plan.items[idx].ck; }
+  const i = idx < 0 ? S.plan.items.length - 1 : idx;
+  satOne(S.plan, i, P, stNow(), ctxNow(), P.budget);
+  const d0 = listCost(S.plan.items, ctxNow()) - c0;
+  save(); UI.tab = 'plan'; UI.day = day; UI.sopen = null; window.scrollTo(0, 0);
+  toast('Сложих я за ' + DAYS[day].toLowerCase() + ', ' + SLOT_NAME[T].toLowerCase() + '. ' + (Math.abs(d0) < 0.01 ? 'Сумата не се променя.' : d0 < 0 ? 'Сумата пада с ' + eur(-d0) + '.' : 'Сумата се вдига с ' + eur(d0) + '.'));
 }
 
 // ===== Приложение на телефона (PWA): инсталира се от сайта, без магазин за приложения. =====
@@ -1785,6 +1911,7 @@ function shopAppView() {
 const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Основно ястие', s: 'Снакс' };
 // Откъде е рецептата: изисква се от лиценза CC BY-SA 4.0 на Уикикниги (английски и български) и Уикипедия.
 function srcNote(r) {
+  if (r.own) return `<p class="srcn">Това е твоя рецепта.${FAM.mine ? '' : ` <button class="lnk" data-act="ownedit" data-v="${r.id}">Промени я</button>`}</p>`;
   if (!r.src) return '';
   const lic = `<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 4.0</a>`;
   if (r.src.startsWith('wp:') || r.src.startsWith('en:')) {
@@ -1832,7 +1959,7 @@ function appView() {
   const nav = tabs.map(([k, n, ic]) => `<button class="tab${isOn(k) ? ' on' : ''}" data-act="tab" data-v="${k}" aria-current="${isOn(k) ? 'page' : 'false'}">${svg(ic)}<span>${n}</span></button>`).join('');
   return `<div class="shell fam"><header class="dnav">${brand()}<nav aria-label="Навигация">${nav}</nav><button class="dava" data-act="tab" data-v="set" aria-label="Настройки и профил"><img src="img/bg/family.webp" alt="" width="44" height="44"></button></header>
   <div class="content${UI.tab === 'plan' ? ' isplan' : ''}"><header class="top">${lead}${ttl ? `<div class="ttl">${ttl}</div>` : brand()}${trail}</header><main class="main">${body}</main></div></div>
-  <nav class="tabs" aria-label="Навигация">${nav}</nav>${UI.open != null ? sheetView() : ''}${UI.bsheet ? brandSheet() : ''}`;
+  <nav class="tabs" aria-label="Навигация">${nav}</nav>${UI.open != null ? sheetView() : ''}${UI.oed && !FAM.mine ? ownEdView() : ''}${UI.bsheet ? brandSheet() : ''}`;
 }
 
 function joinView() {
@@ -1886,6 +2013,7 @@ function healPlan() {
 }
 function render() {
   const app = $('#app');
+  ownSync();
   try { healPlan(); } catch (e) {}
   if (!AUTH_READY) { app.innerHTML = loadingView('Зареждам…'); return; }
   if (!USER || UI.auth === 'reset') { app.innerHTML = authView(); const f = $('#authform'); if (f) f.onsubmit = ev => { ev.preventDefault(); authSubmit(); }; return; }
@@ -1895,7 +2023,7 @@ function render() {
   if (FAM.mine && (FAM.mine.status === 'pending' || !S.profile || !S.plan)) { app.innerHTML = memberWaitView(); return; }
   if (!S.profile || UI.wizard) { if (!UI.draft) UI.draft = JSON.parse(JSON.stringify(S.profile || DEFAULT_PROFILE)); app.innerHTML = wizardView(); }
   else { netSync(); if (!S.plan) newPlan(false); app.innerHTML = appView() + (UI.adw ? adWeekView() : ''); }
-  document.body.classList.toggle('lock', UI.open != null || !!UI.drawer || !!UI.adw);
+  document.body.classList.toggle('lock', UI.open != null || !!UI.drawer || !!UI.adw || !!UI.oed);
   promoSeen();
   viewAnim();
 }
@@ -2100,16 +2228,38 @@ document.addEventListener('click', e => {
     case 'resetno': UI.confirmReset = false; break;
     case 'export': { const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), email: USER ? USER.email : null, data: FAM.mine ? { family_member: { rel: FAM.mine.rel, name: FAM.mine.name, allergies: FAM.mine.av }, requests: FAM.reqs } : S }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = 'fullweek-moite-danni.json'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('Файлът е изтеглен'); return; }
     case 'resetyes': doDelete(); return;
+    case 'ownnew': if (ownN() >= OWN_MAX) { toast('Стигна до ' + OWN_MAX + ' рецепти.'); return; } UI.oed = ownDraft(null); UI.odel = null; break;
+    case 'ownedit': { const o = (S.own || []).find(x => x.id === v); if (!o) return; UI.oed = ownDraft(o); UI.open = null; UI.odel = null; break; }
+    case 'oesl': tgl(UI.oed.sl, v); break;
+    case 'oeap': tgl(UI.oed.ap, v); break;
+    case 'oeadd': if (ING[v] && !UI.oed.ing.some(x => x[0] === v)) UI.oed.ing.push([v, ownUnit(v) === 'бр' ? 1 : 100]); UI.oed.q = ''; UI.oefocus = UI.oed.ing.findIndex(x => x[0] === v); break;
+    case 'oedel': UI.oed.ing.splice(i, 1); break;
+    case 'oecancel': UI.oed = null; break;
+    case 'oesave': { const isNew = !UI.oed.id, err = ownSave(); if (err) { toast(err); return; } const on = UI.oed.on; UI.oed = null; UI.sopen = 'own'; save(); toast((isNew ? 'Рецептата е запазена.' : 'Промените са запазени.') + (on ? ' Ще излиза в менютата.' : '')); break; }
+    case 'owndel': UI.odel = v; break;
+    case 'owndelno': UI.odel = null; break;
+    case 'owndelyes': { S.own = (S.own || []).filter(o => o.id !== v); delete S.fav[v]; delete S.rating[v]; UI.odel = null; ownSync(); healPlan(); save(); toast('Рецептата е изтрита.'); break; }
+    case 'ownput': ownPut(v); break;
   }
   const y = window.scrollY, sh = document.querySelector('.sheet-in'), sy = sh ? sh.scrollTop : 0;
   render();
-  if (!['wnext', 'wback', 'gen', 'tab', 'favs', 'newyes', 'editp'].includes(a)) { window.scrollTo(0, y); const n = document.querySelector('.sheet-in'); if (n) n.scrollTop = sy; }
+  if (!['wnext', 'wback', 'gen', 'tab', 'favs', 'newyes', 'editp', 'ownnew', 'ownedit', 'ownput'].includes(a)) { window.scrollTo(0, y); const n = document.querySelector('.sheet-in'); if (n) n.scrollTop = sy; }
+  if (a === 'oesave' || a === 'ownnew' || a === 'ownedit') { const n = document.querySelector(a === 'oesave' ? '[data-act="srow"][data-v="own"]' : '.sheet-in'); if (n) n.scrollIntoView ? (a === 'oesave' ? n.scrollIntoView({ block: 'start' }) : n.scrollTop = 0) : 0; }
+  if (a === 'oeadd' && UI.oefocus >= 0) { const q = document.querySelector(`[data-oq="${UI.oefocus}"]`); if (q) { q.focus(); q.select(); } UI.oefocus = -1; }
 });
-const OWNER_ONLY = new Set(['xinc', 'xdec', 'pshop', 'relax', 'cz', 'czm', 'czd', 'fit', 'acc', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'adsw', 'addel', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
+const OWNER_ONLY = new Set(['ownnew', 'ownedit', 'oesave', 'owndel', 'owndelyes', 'ownput', 'xinc', 'xdec', 'pshop', 'relax', 'cz', 'czm', 'czd', 'fit', 'acc', 'fsend', 'facc', 'editp', 'newweek', 'newyes', 'store', 'rshop', 'town', 'near', 'addstore', 'pan2', 'medit', 'madd', 'msave', 'mdel', 'gen', 'shopset', 'finv', 'fnew', 'fdel', 'fdelyes', 'swap', 'adsw', 'addel', 'pm', 'pp', 'fav', 'rate', 'chk', 'cook', 'cookby', 'uncook']);
 document.addEventListener('submit', e => { const f = e.target; if (!f.classList || !f.classList.contains('rform')) return; e.preventDefault(); sendRep(f.dataset.rep); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aemail') UI.authEmail = t.value;
+  if (UI.oed) {
+    if (t.id === 'oet') UI.oed.t = t.value;
+    if (t.id === 'oemin') UI.oed.min = t.value;
+    if (t.id === 'oepp') UI.oed.pp = t.value;
+    if (t.id === 'oest') UI.oed.st = t.value;
+    if (t.dataset && t.dataset.oq != null && UI.oed.ing[+t.dataset.oq]) UI.oed.ing[+t.dataset.oq][1] = t.value;
+    if (t.id === 'oeq') { UI.oed.q = t.value; const box = $('#oesug'); if (box) box.innerHTML = ownSug(t.value); }
+  }
   if (t.id === 'mname' && UI.mdraft) UI.mdraft.n = t.value;
   if (t.id === 'jname' && UI.jdraft) UI.jdraft.n = t.value;
   if (t.id === 'jcode' && UI.jdraft) UI.jdraft.code = t.value;
@@ -2130,6 +2280,8 @@ document.addEventListener('change', e => {
   if (t.id === 'fam' && !FAM.mine) { S.profile.family = t.value.trim().slice(0, 40); save(); render(); return; }
   if (t.id === 'snk') UI.draft.snacks = t.checked;
   if (t.id === 'wrld') UI.draft.world = t.checked;
+  if (t.id === 'oeon' && UI.oed) UI.oed.on = t.checked;
+  if (t.id === 'oepp' && UI.oed) { const n = document.querySelector('.oed .lbl .muted'); if (n) n.textContent = '(количествата за ' + (Math.round(numIn(t.value)) || 4) + ' порции)'; }
   if (t.id === 'wkl') UI.draft.wkLong = t.checked;
   if (t.id === 'cmn') UI.draft.common = t.checked;
   if (t.id === 'town') { const q = t.value.trim(); if (!q) return; const m = townMatches(q); const K = window.KZPS; if (!K) return; const exact = m.filter(c => townKey(plLabel(c)) === townKey(q)); const pick = exact.length === 1 ? exact[0] : m.length === 1 ? m[0] : ''; if (pick) { setTown(pick); return; } toast(m.length ? 'Избери населеното място от списъка под полето' : 'Не намерих такова населено място'); return; }
