@@ -109,6 +109,8 @@ ING_RAW.forEach(a => { ING[a[0]] = { id:a[0], name:a[1], unit:a[2], pack:a[3], p
 // [id, заглавие, хранения (b закуска, l обяд, d вечеря, s снакс), минути, уреди, [[продукт, количество за 4 порции]], стъпки]
 // Махнати: съставени от нас комбинации, а не известни ястия от готварските книги. Само известни ястия.
 const REC_OFF = new Set('k2,k3,k4,k5,k6,k7,k8,k9,k10,k11,k12,k13,k14,k17,k18,r8,r26,r34,r35,r15,m18,q2,q6,q19,q35,z4,z13,z17,z18,z20,z21,z22,z24,z26,z27,z34,z39,z40,y15,y20,cn8'.split(','));
+// Без проверен източник (махнати, за да остават само истински рецепти):
+const REC_OFF_NOSRC = 'b11,s1,s2,s3,s6,r9,r10,r13,r16,r18,r20,r21,r22,r24,r33,r37,r38,r40,r41,i1,i2,i4,i6,x2,a2,a3,w1,w11,w19,s8,m13,m16,m17,m20,q1,q3,q4,q5,q8,q10,q16,q17,q18,q34,q36,z1,z2,z3,z5,z6,z7,z8,z9,z10,z12,z15,z23,z25,z28,z29,z30,z31,z33,z37,z38,k1,k15,k19,it1,it7,it8,it10,as2,me4,mx4,mx7,y1,y3,y5,y9,y14,y17,y18,y24,y26,y28,y29,y30,y33,y35,es3,es4,es5,hu4,jp2,th3,mo1,mo3,mo4,mo5,en6,pl3,mi1,cn7,cn9,cn11,jp15,jp16,jp18,th8,th11,th12,th14,th15,th16,th18,in7,in8,in14,gk4,gk5,gk6,gk9,gk10,gk11,gk12,mi6,mi7,mi9,mi10,mi14,mi15,mo8,mo9,mo11,mo12,mo13,mo14,mo15,mo16,mo17,mo19,mo20,mx19,mx20,us5,us9,us10,us13,en11,en14,en16,en17,en18,en19,fr8,fr9,fr10,fr11,fr13,fr16,fr17,es6,es8,es9,es10,es11,es13,es14,es17,hu5,hu6,hu9,hu10,hu17,pl11,pl15,pl16,pl17,pl18,pl19,pl20,pl21'.split(','); REC_OFF_NOSRC.forEach(i => REC_OFF.add(i));
 const REC_RAW = [
  // ---- Закуски ----
  ['b1','Овесена каша','b',10,['котлон'],[['ov',160],['ml',800],['ja',300],['zh',20]],['Сложи млякото в тенджерка на среден огън и го загрей, докато започне да пари (без да кипи).','Добави овесените ядки и щипка сол и разбъркай.','Намали огъня и вари 5–7 минути, като бъркаш често, докато кашата се сгъсти и ядките омекнат.','Обели ябълките и ги настържи на едро ренде (или ги нарежи на кубчета).','Махни кашата от огъня, разбъркай захарта и половината ябълки и остави 2 минути под капак.','Разсипи в купички и сложи отгоре останалите ябълки. Ако имаш канела, поръси щипка.']],
@@ -374,7 +376,21 @@ function portionCost(r, ctx){
 
 // Твърди филтри
 function allowed(r, slot, day, pr){
-  return r.slots.includes(slot) && okFor(r, slot, day, pr);
+  return r.slots.includes(slot) && okFor(r, slot, day, softPr(pr, slot, day));
+}
+// Ако при всички ограничения за това хранене няма нито едно ястие, отпускаме меките едно по едно
+// (само българска кухня, време за готвене, по-редки продукти). Алергиите, диетата и уредите остават.
+const SOFT = new Map();
+function softPr(pr, slot, day){
+  const k = slot + day + '|' + pr.world + '|' + pr.maxMin + '|' + pr.wkLong + '|' + pr.common + '|' + pr.diet + '|' + avoidOf(pr).join() + '|' + (pr.appliances || []).join() + '|' + snkOf(pr).join() + '|' + cuisOn(pr, day);
+  let v = SOFT.get(k);
+  if (v === undefined) {
+    const steps = [pr, { ...pr, world: true }, { ...pr, world: true, maxMin: 999 }, { ...pr, world: true, maxMin: 999, common: false }];
+    v = steps.findIndex(q => Object.values(REC).some(r => r.slots.includes(slot) && okFor(r, slot, day, q)));
+    if (v < 0) v = 0;
+    SOFT.set(k, v);
+  }
+  return v ? [pr, { ...pr, world: true }, { ...pr, world: true, maxMin: 999 }, { ...pr, world: true, maxMin: 999, common: false }][v] : pr;
 }
 // Всички ограничения без хранението (за добавките към ястие)
 function okFor(r, slot, day, pr){
@@ -391,7 +407,7 @@ function okFor(r, slot, day, pr){
 
 // Колко са разпространени ястията у нас: класиките, които всеки готви, излизат по-често,
 // а по-рядко готвените (попара, ориз с грах и подобни) само когато друго не става.
-const POP_TOP = new Set('b3,b6,b7,b9,r1,r2,r3,r4,r5,r6,r9,r10,r11,r12,r13,r16,r18,r21,r27,r28,r29,r31,r33,r37,r38,r39,r41,m10,m11,m12,m14,m15,m16,m17,m19,m20,m21,q1,q5,q10,q11,q12,q13,q14,q15,q16,q18,q22,q23,z8,z9,z14,z15,z16,z23,y1,y3,y5,y7,y8,y12,y13,y14,y19,y20,y22,y23,y27,y29'.split(','));
+const POP_TOP = new Set('b3,b6,b7,b9,r1,r2,r3,r5,r6,r9,r10,r11,r12,r13,r16,r18,r21,r27,r28,r29,r31,r33,r37,r38,r39,r41,m10,m11,m12,m15,m16,m17,m19,m20,m21,q1,q5,q10,q11,q12,q13,q14,q15,q16,q18,q22,q23,z8,z9,z14,z15,z16,z23,y1,y3,y5,y7,y8,y12,y13,y14,y19,y20,y22,y23,y27,y29,wbg4,wbg14,wbg22,wbg23,wbg31,wbg36'.split(','));
 const POP_LOW = new Set('q2,z21,k6,k18,k10,k17,k9,r34,r15,r35,q35,k4,z26,z27,z4,z40,y21,m18'.split(','));
 const popScore = id => POP_TOP.has(id) ? 1.2 : POP_LOW.has(id) ? -2.5 : 0;
 function scoreBase(r, st, pr, plan, idx, rand){
