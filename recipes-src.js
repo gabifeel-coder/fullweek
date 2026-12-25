@@ -134,7 +134,7 @@ window.FW_SRC = {
   wen12: 'Sincronizada (Fried Ham and Cheese Tortilla Sandwich)', wen13: 'Tagliatelle Bake', wen14: 'Caponata (Sicilian Eggplant and Vegetables)', wen15: 'Spicy Mexican Omelet',
   wen16: 'Yuvarlak (Greek Meatballs)', wen17: 'Chicken Madras', wen18: 'Italian Chicken Rolls', wen19: 'Kovaim (Hungarian Cheese Dumplings)', wbg32: 'bw:Готварска книга: Тулумбички', wbg33: 'bw:Готварска книга: Меденки',
   wen20: 'Lentils and Rice (Mjeddrah)', wen21: 'Koshary (Egyptian Pasta Salad with Rice and Lentils)', wen22: 'Caprese Salad', wen23: 'Niçoise Salad', wen24: 'Baked Chicken with Onions, Sumac and Allspice (Musakhan)', wen25: 'Fresh Mozzarella Bruschetta', wen26: 'Kedgeree (Rice and Smoked Fish)',
-  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad'
+  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake'
  },
  rec: [
  ['r29','Супа топчета','l',85,['котлон'],[['km',450],['ri',75],['bra',30],['lk',100],['cu',150],['mr',150],['dm',300],['mgd',1],['ya',1],['lm',1],['pd',5],['sl',8]],[
@@ -2937,6 +2937,15 @@ window.FW_SRC = {
   'Сипи 1 чаша вода и половин чаша оцет в тенджера, добави захарта и кипни. Добави сухата смес и бъркай, докато се сгъсти.',
   'В купата с картофите сложи бекона и залей със сгъстения сос.',
   'Натроши яйцата и разбъркай леко. Сложи в голяма купа за сервиране и поръси с червен пипер.'
- ],'Германия']
+ ],'Германия'],
+ ['wen34','Ябълков кейк с канела','s',60,['фурна'],[['ma',108],['zh',225],['ya',2],['bra',110],['ja',300],['sm',100]],[
+  'Разбий маслото със захарта на пухкав крем.',
+  'Добави яйцата и разбий.',
+  'Пресей заедно брашното, чаена лъжичка сода бикарбонат, чаена лъжичка канела и половин чаена лъжичка индийско орехче. Вмъкни ги в сместа, само докато се смесят.',
+  'Вмъкни нарязаните ябълки (около 2 чаши).',
+  'Прехвърли сместа в намазана и застлана с хартия форма за кекс.',
+  'Печи на 177 °C 45 минути.',
+  'Сервирай топъл с разбита сметана.'
+ ],'САЩ']
  ]
 };
