@@ -134,7 +134,7 @@ window.FW_SRC = {
   wen12: 'Sincronizada (Fried Ham and Cheese Tortilla Sandwich)', wen13: 'Tagliatelle Bake', wen14: 'Caponata (Sicilian Eggplant and Vegetables)', wen15: 'Spicy Mexican Omelet',
   wen16: 'Yuvarlak (Greek Meatballs)', wen17: 'Chicken Madras', wen18: 'Italian Chicken Rolls', wen19: 'Kovaim (Hungarian Cheese Dumplings)', wbg32: 'bw:Готварска книга: Тулумбички', wbg33: 'bw:Готварска книга: Меденки',
   wen20: 'Lentils and Rice (Mjeddrah)', wen21: 'Koshary (Egyptian Pasta Salad with Rice and Lentils)', wen22: 'Caprese Salad', wen23: 'Niçoise Salad', wen24: 'Baked Chicken with Onions, Sumac and Allspice (Musakhan)', wen25: 'Fresh Mozzarella Bruschetta', wen26: 'Kedgeree (Rice and Smoked Fish)',
-  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries', mi11: 'en:Stuffed squash', es15: 'en:Garlic soup'
+  z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries', mi11: 'en:Stuffed squash', es15: 'en:Garlic soup', wbg34: 'bw:Готварска книга: Баница с картофи (Пататник)', wbg35: 'bw:Готварска книга: Доматена крем-супа с маслини'
  },
  rec: [
  ['r29','Супа топчета','l',85,['котлон'],[['km',450],['ri',75],['bra',30],['lk',100],['cu',150],['mr',150],['dm',300],['mgd',1],['ya',1],['lm',1],['pd',5],['sl',8]],[
@@ -2996,6 +2996,21 @@ window.FW_SRC = {
   'Вари бавно на слаб огън, докато супата стане гъста колкото искаш.',
   'При сервиране разбий в супата сурово яйце. В някои краища белтъците се разбиват в супата, както при супата с яйце.',
   'В другия традиционен вариант хлябът и яйцето се варят (поширано) в пилешки бульон с чесън и малко шери.'
- ],'Испания']
+ ],'Испания'],
+ ['wbg34','Баница с картофи (с домашни кори)','ld',80,['фурна'],[['ky',100],['bra',430],['kt',1000],['lk',100],['ya',3],['sl',6],['pd',2],['ol',100]],[
+  'За корите замеси тесто от киселото мляко, същото количество вода, брашното и половин чаена лъжичка сода бикарбонат.',
+  'Раздели го на 2 равни части и разточи 2 многолистни кори.',
+  'За плънката настържи картофите и лука на едро ренде. Добави яйцата, солта и чубрицата и разбъркай добре.',
+  'В намаслена тава сложи първата кора и изсипи плънката. Добави останалото олио и покрий с втората кора.',
+  'Надупчи горната кора с вилица и я намажи с олио. Печи до златисто.',
+  'Яде се с кисело мляко или друго по избор.'
+ ],'България'],
+ ['wbg35','Доматена супа с маслини и сирене','l',30,['котлон'],[['mr',80],['dm',600],['zt',30],['ez',100],['sl',5],['sr',150]],[
+  'Измий моркова и доматите и ги настържи ситно.',
+  'Задуши ги в мазнината и долей вода до 2 литра.',
+  'Почисти маслините от костилките, нарежи ги на кръгчета и ги добави.',
+  'Посоли на вкус и остави да ври 10–15 минути.',
+  'Добави натрошеното сирене и свали от котлона. Сервира се охладена.'
+ ],'България']
  ]
 };
