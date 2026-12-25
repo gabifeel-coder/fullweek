@@ -135,7 +135,7 @@ window.FW_SRC = {
   wen16: 'Yuvarlak (Greek Meatballs)', wen17: 'Chicken Madras', wen18: 'Italian Chicken Rolls', wen19: 'Kovaim (Hungarian Cheese Dumplings)', wbg32: 'bw:Готварска книга: Тулумбички', wbg33: 'bw:Готварска книга: Меденки',
   wen20: 'Lentils and Rice (Mjeddrah)', wen21: 'Koshary (Egyptian Pasta Salad with Rice and Lentils)', wen22: 'Caprese Salad', wen23: 'Niçoise Salad', wen24: 'Baked Chicken with Onions, Sumac and Allspice (Musakhan)', wen25: 'Fresh Mozzarella Bruschetta', wen26: 'Kedgeree (Rice and Smoked Fish)',
   z16: 'Beef and Vegetable Kabobs', wen27: 'Chicken Tikka', wen28: 'Potato-Chickpea Curry', wen29: 'Lentil, Potato, and Tomato Curry', wen30: 'Rosto', wen31: 'Ossobuco Alla Milanese', wen32: 'Steak Tacos', wen33: 'Simple Nachos', z36: 'Waffles', k16: 'Potato Salad', wen34: 'Apple Cake', b1: 'Oat Porridge', y4: 'Oat Porridge', m15: 'Stuffed Zucchini', z11: 'French Fries', mi11: 'en:Stuffed squash', es15: 'en:Garlic soup', wbg34: 'bw:Готварска книга: Баница с картофи (Пататник)', wbg35: 'bw:Готварска книга: Доматена крем-супа с маслини',
-  wbg36: 'bw:Готварска книга: Мекици', wbg37: 'bw:Готварска книга: Плакеда с болгур', wbg38: 'bw:Готварска книга: Пълнен шаран'
+  wbg36: 'bw:Готварска книга: Мекици', wbg37: 'bw:Готварска книга: Плакеда с болгур', wbg38: 'bw:Готварска книга: Пълнен шаран', wbg39: 'bw:Готварска книга: Салата "Мексикана"'
  },
  rec: [
  ['r29','Супа топчета','l',85,['котлон'],[['km',450],['ri',75],['bra',30],['lk',100],['cu',150],['mr',150],['dm',300],['mgd',1],['ya',1],['lm',1],['pd',5],['sl',8]],[
@@ -3036,6 +3036,12 @@ window.FW_SRC = {
   'Сложи я върху скара или пръчки в тава за печене. Полей с олио и с доматено пюре, разбито в малко вода. Поръси с черен пипер и брашно.',
   'Долей в тавата 400 мл топла вода.',
   'Печи в загрята фурна на 200 °C, покрита с фолио, 30 минути. Махни фолиото и запечи още 10–15 минути. По желание поръси с магданоз.'
+ ],'България'],
+ ['wbg39','Салата „Мексикана“ (грах, царевица, печени чушки и кисели краставички)','s',15,[],[['gr',150],['ck',170],['cu',200],['mr',150],['lk',100],['ol',30],['mgd',1]],[
+  'Нарежи на дребно лука, морковите, двете печени чушки и 3 кисели краставички.',
+  'Разбъркай ги заедно с граха (сварен) и царевицата.',
+  'Полей с малко олио или зехтин и поръси с магданоз.',
+  'Подходяща е с рибни ястия, кюфтета, кебапчета или скара, или сама. По вкус я поръси със ситно нарязана целина или я полей с марината от киселите краставички.'
  ],'България']
  ]
 };
