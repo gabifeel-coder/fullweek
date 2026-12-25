@@ -461,7 +461,7 @@ function generate(pr, st, ctx, seed, tries = 4){
     const pl = one(Object.assign({}, pr, { noRes: true, budget: pr.budget * [1, 0.8, 0.6, 0.45][k % 4] }), k ? seed * 31 + k * 7919 : seed), c = listCost(pl.items, ctx);
     if (c < bc - 1e-9 && pl.items.length >= best.items.length) { best = pl; bc = c; }
   }
-  if (bc <= pr.budget + 1e-9) satiate(best, pr, st, ctx);
+  if (bc <= pr.budget + 1e-9) satiate(best, pr, st, ctx); else soupFix(best, pr, st, ctx);
   // Ако не стига, в one() вече са позволени повече повторения (сготви за два дни). Хранения не махаме:
   // ако пак е над бюджета, менюто е само предложение, което човек приема или променя (вижте planView).
   best.id = 'p' + seed; best.seed = seed; best.sat = 1;
@@ -476,6 +476,9 @@ function genOnce(pr, st, ctx, seed){
   const items = [];
   const used = {}, caps = capsFor(pr);
   const spent = { d:0, l:0, b:0, s:0 };
+  // Супата се смята заедно с второто ястие към нея (по цена на едно от най-евтините основни ястия),
+  // за да не излиза при тесен бюджет супа без нищо друго.
+  const soupX = soupExtra(pr, ctx);
   for (const T of SLOT_ORDER) {
     if (!slotsOn.includes(T)) continue;
     for (let day = 0; day < 7; day++) {
@@ -490,7 +493,7 @@ function genOnce(pr, st, ctx, seed){
       let best = null, bestEl = null;
       for (const r of pool) {
         const u = used[r.id] || 0;
-        const marg = listCost(items.concat([{ rid:r.id, p, day, slot:T }]), ctx) - base;
+        const marg = listCost(items.concat([{ rid:r.id, p, day, slot:T }]), ctx) - base + (soupX[T] && isSoup(r, T) ? soupX[T] * p : 0);
         const egg = r.ing.some(([id, q]) => id === 'ya' && q >= 2) ? items.filter(o => o.day === day && REC[o.rid].ing.some(([id, q]) => id === 'ya' && q >= 2)).length : 0;
         const cb = cuisBonus(r, T, pr, day);
         let sc = scoreBase(r, st, pr, items, 0, rand) + cb * 2 - sim(r, items, it) - u * 1.2 - egg * 1.2 - (sameNear(r, items, it) ? 2.5 : 0) - 0.9 * apxN(r, ctx) - 1.4 * Math.min(2, Math.abs(marg / target - 1));
@@ -516,6 +519,15 @@ function genOnce(pr, st, ctx, seed){
 
 
 const isMeat = r => r.flags.has('meat') || r.flags.has('fish');
+// Колко струва на порция второто ястие към една супа (едно от най-евтините основни ястия)
+function soupExtra(pr, ctx){
+  const o = {};
+  for (const T of ['l', 'd']) {
+    const c = Object.values(REC).filter(r => !isSoup(r, T) && r.n.kcal >= 300 && (r.slots.includes('l') || r.slots.includes('d')) && okFor(r, T, 0, pr)).map(r => portionCost(r, ctx)).sort((a, b) => a - b);
+    o[T] = c.length ? c[Math.min(c.length - 1, 5)] : 0;
+  }
+  return o;
+}
 function quotaFor(pr){
   if (pr.diet === 'veg') return { d: 0, l: 0 };
   return { d: 5, l: 2 };
@@ -553,7 +565,7 @@ function ensureMeat(plan, pr, st, ctx, rand){
 const REPAIR_LV = [{ extra: 0, near: true, lock: true }, { extra: 1, near: true, lock: true }, { extra: 3, near: false, lock: true }, { extra: 99, near: false, lock: false }];
 const sameDay = (r, items, it) => items.some(o => o !== it && o.rid === r.id && o.day === it.day);
 function repair(plan, pr, st, ctx, maxLv = 3){
-  const caps = capsFor(pr);
+  const caps = capsFor(pr), sx = soupExtra(pr, ctx), sxOf = (r, it) => sx[it.slot] && isSoup(r, it.slot) ? sx[it.slot] * it.p : 0;
   for (let L = 0; L <= maxLv; L++) for (let iter = 0; iter < 60; iter++) {
     const lv = REPAIR_LV[L], cur = listCost(plan.items, ctx);
     if (cur <= pr.budget + 1e-9) return;
@@ -568,7 +580,8 @@ function repair(plan, pr, st, ctx, maxLv = 3){
         if (lock && !isMeat(r)) continue;
         if ((cnt[r.id] || 0) >= (caps[it.slot] || 1) + lv.extra || (lv.near ? sameNear(r, plan.items, it) : sameDay(r, plan.items, it))) continue;
         const test = plan.items.map((o, j) => j === i ? { ...o, rid: r.id } : o);
-        const save = cur - listCost(test, ctx), adj = save - 0.5 * (cuisBonus(REC[it.rid], it.slot, pr, it.day) - cuisBonus(r, it.slot, pr, it.day)) / 3.2;
+        // Супата вместо основно ястие спестява по-малко, отколкото изглежда: към нея трябва и второ
+        const save = cur - listCost(test, ctx), adj = save - (L < 2 ? sxOf(r, it) - sxOf(REC[it.rid], it) : 0) - 0.5 * (cuisBonus(REC[it.rid], it.slot, pr, it.day) - cuisBonus(r, it.slot, pr, it.day)) / 3.2;
         if (save > 0.05 && (!best || adj > best.adj)) best = { i, rid: r.id, save, adj };
       }
     });
@@ -614,25 +627,31 @@ const KC_GOAL = { b: 450, l: 750, d: 700 };
 const SOUPY = /супа|чорба|таратор|бульон|шорба|барщ|калдо|авголемоно|том ям|том ка|минестроне|риболита|гаспачо|кок-а-лийки|помидорова|жур|фасолада|харира/i;
 const STARCH = ['hl', 'ri', 'kt', 'mk', 'sg', 'bg', 'pi', 'tt', 'nd', 'kus', 'fd', 'lz'];
 const kcalOf = it => (REC[it.rid] ? REC[it.rid].n.kcal : 0) + (it.ad && REC[it.ad] ? REC[it.ad].n.kcal : 0);
+// Гарнитура с ориз, картофи, макарони и подобни (хлябът не се брои: той върви с всичко)
+const starchy = r => r.ing.some(x => x[0] !== 'hl' && STARCH.includes(x[0]));
+const isSoup = (r, T) => T !== 'b' && SOUPY.test(r.title);
 function satOne(plan, i, pr, st, ctx, limit, skip){
   const it = plan.items[i], T = it.slot, goal = KC_GOAL[T], m = REC[it.rid];
   delete it.ad;
-  if (!goal || !m || m.n.kcal >= 0.8 * goal) return;
+  // Супата на обяд или вечеря винаги е с второ ястие (или поне с хляб), колкото и да е засищаща сама
+  const soup = !!m && isSoup(m, T);
+  if (!goal || !m || (m.n.kcal >= 0.8 * goal && !soup)) return;
   const k = m.n.kcal, base = listCost(plan.items, ctx), lim = Math.max(limit, base) + 1e-9;
   const used = {}; plan.items.forEach(o => { used[o.rid] = (used[o.rid] || 0) + 1; if (o.ad) used[o.ad] = (used[o.ad] || 0) + 1; });
-  const heavy = T !== 'b' && k < 0.6 * goal, mst = STARCH.filter(id => m.ing.some(x => x[0] === id)), half = () => 0.5;
+  const heavy = T !== 'b' && (k < 0.6 * goal || soup), mst = STARCH.filter(id => m.ing.some(x => x[0] === id)), half = () => 0.5;
   let best = null;
   for (const c of Object.values(REC)) {
     if (c.id === it.rid || (skip && c.id === skip)) continue;
     const side = c.slots.includes(T === 'b' ? 'y' : 'x');
-    if (side) { if ((used[c.id] || 0) >= 4) continue; }
+    // Ориз или пюре не се слагат към супа, нито към ястие, което вече има ориз, картофи или тестени
+    if (side) { if ((used[c.id] || 0) >= 4 || (starchy(c) && (soup || starchy(m)))) continue; }
     else if (!heavy || !(c.slots.includes('l') || c.slots.includes('d')) || SOUPY.test(c.title) || c.n.kcal < 300 || used[c.id] || plan.items.some(o => o.day === it.day && (o.rid === c.id || o.ad === c.id))) continue;
     if (!okFor(c, T, it.day, pr)) continue;
     const tk = k + c.n.kcal, nt = listCost(plan.items.map((o, j) => j === i ? { ...o, ad: c.id } : o), ctx);
     if (nt > lim) continue;
     const fit = (tk < 0.8 * goal ? (0.8 * goal - tk) / goal * 6 : tk > 1.4 * goal ? (tk - 1.4 * goal) / goal * 3 : 0) + Math.abs(tk - goal) / goal * 0.5;
     const dup = mst.length && STARCH.some(id => mst.includes(id) && c.ing.some(x => x[0] === id)) ? 1.2 : 0;
-    const sc = -fit - dup - (nt - base) / Math.max(1, pr.budget / 14) + 0.3 * scoreBase(c, st, pr, plan.items, i, half) + (c.cuisine === m.cuisine ? 0.4 : 0) - (c.min + m.min > pr.maxMin * 1.6 ? 0.6 : 0);
+    const sc = -fit - dup - (nt - base) / Math.max(1, pr.budget / 14) + 0.3 * scoreBase(c, st, pr, plan.items, i, half) + (c.cuisine === m.cuisine ? 0.4 : 0) - (c.min + m.min > pr.maxMin * 1.6 ? 0.6 : 0) + (soup && !side ? 4 : 0);
     if (!best || sc > best.sc) best = { id: c.id, sc };
   }
   if (best) it.ad = best.id;
@@ -640,7 +659,8 @@ function satOne(plan, i, pr, st, ctx, limit, skip){
 // Бюджетът е граница: ако менюто е над него, първо махаме добавките (от най-малко нужната), после пак поправяме.
 function dropAds(plan, pr, ctx){
   while (listCost(plan.items, ctx) > pr.budget + 1e-9) {
-    const w = plan.items.filter(o => o.ad).sort((a, b) => kcalOf(b) - kcalOf(a))[0];
+    // Второто ястие към супа се маха последно
+    const w = plan.items.filter(o => o.ad).sort((a, b) => (hasMain(a) && isSoup(REC[a.rid], a.slot)) - (hasMain(b) && isSoup(REC[b.rid], b.slot)) || kcalOf(b) - kcalOf(a))[0];
     if (!w) return;
     delete w.ad;
   }
@@ -649,8 +669,44 @@ function dropAds(plan, pr, ctx){
 function satiate(plan, pr, st, ctx){
   const ord = plan.items.map((it, i) => [i, (KC_GOAL[it.slot] || 0) - (REC[it.rid] ? REC[it.rid].n.kcal : 0)]).sort((a, b) => b[1] - a[1]);
   for (const [i] of ord) satOne(plan, i, pr, st, ctx, pr.budget);
+  soupFix(plan, pr, st, ctx);
 }
-
+// Супа без второ ястие не е обяд. Ако парите не стигат за второ, слагаме вместо супата
+// едно засищащо основно ястие (без да вдигаме сумата над бюджета).
+const hasMain = it => !!(it.ad && REC[it.ad] && !REC[it.ad].slots.includes('x'));
+function soupFix(plan, pr, st, ctx){
+  plan.items.forEach((it, i) => {
+    const m = REC[it.rid], goal = KC_GOAL[it.slot];
+    if (!m || !goal || !isSoup(m, it.slot) || hasMain(it)) return;
+    const base = listCost(plan.items, ctx), lim = Math.max(pr.budget, base) + 1e-9, used = {};
+    plan.items.forEach(o => { used[o.rid] = (used[o.rid] || 0) + 1; });
+    const cands = [];
+    for (const r of Object.values(REC)) {
+      if (r.id === it.rid || isSoup(r, it.slot) || r.n.kcal < 0.6 * goal || (used[r.id] || 0) >= 2 || !allowed(r, it.slot, it.day, pr)) continue;
+      const nt = listCost(plan.items.map((o, j) => j === i ? { ...o, rid: r.id, ad: null } : o), ctx);
+      cands.push({ id: r.id, nt, sc: scoreBase(r, st, pr, plan.items, i, () => 0.5) - sim(r, plan.items, it) - (sameNear(r, plan.items, it) ? 2.5 : 0) - (nt - base) / Math.max(1, pr.budget / 14) });
+    }
+    if (!cands.length) return;
+    const fit = cands.filter(c => c.nt <= lim), from = fit.length ? fit : cands.sort((a, b) => a.nt - b.nt).slice(0, 5);
+    const best = from.reduce((a, c) => c.sc > a.sc ? c : a);
+    const snap = plan.items.map(o => o.ad);
+    it.rid = best.id; delete it.ad;
+    satOne(plan, i, pr, st, ctx, lim);
+    // Ако не стига, правим място, като махаме дребни добавки (хляб, салата, плод) от други хранения, не от супи
+    while (listCost(plan.items, ctx) > lim) {
+      let w = null, wc = Infinity;
+      plan.items.forEach((o, j) => {
+        const a = o.ad && REC[o.ad];
+        if (j === i || !a || !(a.slots.includes('x') || a.slots.includes('y')) || isSoup(REC[o.rid], o.slot)) return;
+        delete o.ad; const c = listCost(plan.items, ctx); o.ad = a.id;
+        if (c < wc) { wc = c; w = o; }
+      });
+      if (!w) break;
+      delete w.ad;
+    }
+    if (listCost(plan.items, ctx) > lim) { it.rid = m.id; plan.items.forEach((o, j) => { if (snap[j]) o.ad = snap[j]; else delete o.ad; }); }
+  });
+}
 // Смяна на едно хранене. Първо търси ястие в бюджета; ако няма, взима най-малкото поскъпване и казва с колко.
 // Връща { rid, delta, over, rep } или { why: 'none' }, когато няма друга рецепта за тези ограничения.
 function swapItem(plan, idx, pr, st, ctx, seed){
