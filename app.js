@@ -232,7 +232,12 @@ const REC_SRC = (window.FW_SRC && window.FW_SRC.src) || {};
 ((window.FW_SRC && window.FW_SRC.rec) || []).forEach(a => { const i = REC_RAW.findIndex(x => x[0] === a[0]); if (i >= 0) REC_RAW[i] = a; else REC_RAW.push(a); });
 const REC = {};
 const CUIS_FIX = { r7:'Италия', r17:'Италия', r23:'Италия', r24:'Италия', r25:'Китай', r32:'САЩ', r36:'Европа', b2:'България', a3:'Китай' };
-REC_RAW.forEach(a => { REC[a[0]] = { id:a[0], title:a[1], slots:a[2], min:a[3], ap:a[4], ing:a[5], steps:a[6], src: REC_SRC[a[0]] || '', cuisine: ({ 'Азия': 'Китай' })[a[7]] || a[7] || CUIS_FIX[a[0]] || 'България' }; });
+// Кое за кое хранене е (както се яде у нас):
+// салатите и леките ястия (пържени тиквички, пържени чушки, гювече със сирене) са добавка до основно ястие, не снакс и не цяла вечеря (x);
+// баница, тиропита и тутманик са за закуска и снакс, не за обяд.
+const SLOT_FIX = { q7:'x', z35:'x', wbg18:'x', wen22:'x', wbg39:'x', wb2:'x', wb9:'x', wbg13:'x', wbg26:'x', wb10:'x', z11:'x', g1:'x', mi5:'x', us14:'x',
+  wbg6:'x', wbg21:'x', y2:'bx', wb1:'bx', wbg19:'x', wen14:'x', b9:'bs', wb8:'bs', y7:'bs', wbg22:'bs', wbg23:'bs' };
+REC_RAW.forEach(a => { REC[a[0]] = { id:a[0], title:a[1], slots:SLOT_FIX[a[0]] || a[2], min:a[3], ap:a[4], ing:a[5], steps:a[6], src: REC_SRC[a[0]] || '', cuisine: ({ 'Азия': 'Китай' })[a[7]] || a[7] || CUIS_FIX[a[0]] || 'България' }; });
 // Кухня по държави: за цялата седмица или за всеки ден поотделно (P.cz = 7 държави, '' = смесено)
 const CZ = ['България', 'Италия', 'Гърция', 'Испания', 'Франция', 'Унгария', 'Полша', 'Англия', 'Мексико', 'САЩ', 'Китай', 'Япония', 'Тайланд', 'Индия', 'Мароко', 'Близък изток'];
 const czArr = pr => pr && Array.isArray(pr.cz) && pr.cz.length === 7 ? pr.cz : Array(7).fill(({ bg: 'България', it: 'Италия' })[pr && pr.cuisine] || '');
@@ -292,7 +297,13 @@ const SLOT_ORDER = ['d','l','b','s'];
 // Кои хранения иска семейството: закуска, обяд, вечеря (поне едно) и по желание снакс.
 const mealsOf = P => (P && P.meals && P.meals.length ? P.meals : ['b','l','d']);
 // Видове снакс: h домашни (здравословни, готвят се вкъщи), r готови от магазина (чипс, ядки, шоколад, плод).
-const snkOf = P => P && Array.isArray(P.snk) && P.snk.length ? P.snk : ['h'];
+// Видове снакс: f здравословни (плод, кисело мляко, ядки, хумус...), w домашни баници и сладкиши, j чипс, шоколад и други готови.
+// Старите избори: h (домашни) = f + w, r (готови) = f + j.
+const SNK = ['f', 'w', 'j'];
+const snkOf = P => { const a = P && Array.isArray(P.snk) && P.snk.length ? P.snk : ['h'], o = new Set(); a.forEach(k => k === 'h' ? (o.add('f'), o.add('w')) : k === 'r' ? (o.add('f'), o.add('j')) : o.add(k)); const v = SNK.filter(k => o.has(k)); return v.length ? v : ['f', 'w']; };
+const JUNK = new Set(['rd1', 'rd2', 'rd3', 'rd4', 'rd5', 'rd6', 'rd7']);
+const SNK_F = new Set(['wen25', 'wbg9']); // по-големи, но не са баница или сладкиш
+const snCat = r => isReady(r) ? (JUNK.has(r.id) ? 'j' : 'f') : (r.n.kcal > 400 && !SNK_F.has(r.id) ? 'w' : 'f');
 const isReady = r => r.id.startsWith('rd');
 const slotsOf = P => SLOT_ORDER.filter(T => T === 's' ? !!P.snacks : mealsOf(P).includes(T));
 
@@ -369,10 +380,23 @@ function scaled(r, portions){
 
 // Списък за пазаруване от план: агрегация, килер, опаковки
 // Хранене = ястие + добавка (второ ястие или гарнитура), ако има такава
+const trayTag = it => { if (!isTray(REC[it.rid])) return ''; const n = trayLen(S.plan.items, it), b = trayBack(S.plan.items, it); return n < 2 ? '' : `<span class="tray">${b === 1 ? `Една тава за ${n} дни` : `От тавата от ${DAYS[it.day - b + 1].toLowerCase()}`}</span>`; };
 const withAd = items => items.flatMap(it => it.ad && REC[it.ad] ? [it, { rid: it.ad, p: it.p }] : [it]);
+// Сладкиш, баница и подобни за снакс: прави се една тава, която стига за 3 дни подред. Порцията за снакс е 1/3.
+const TRAY_DAYS = 3;
+// Голям домашен снакс (над 400 kcal на обикновена порция): за снакс се яде около 1/3 от нея
+const bigSnack = r => !!r && !isReady(r) && r.n.kcal > 400;
+// Тава, която издържа няколко дни: печено тесто (баница, кекс, сладкиш, бисквити) и тулумбички
+const isTray = r => bigSnack(r) && (r.id === 'wbg32' || (r.ap.includes('фурна') && r.ing.some(x => ['bra', 'ko', 'ov'].includes(x[0]))));
+const trayF = it => it.slot === 's' && bigSnack(REC[it.rid]) ? 1 / TRAY_DAYS : 1;
+const ipf = it => it.p * trayF(it);
+const snackOn = (items, d) => items.find(x => x.slot === 's' && x.day === d);
+// Колко дни подред е една и съща тава: до този ден (back) и общо (len)
+const trayBack = (items, it) => { let n = 1; for (let d = it.day - 1; d >= 0; d--) { const o = snackOn(items, d); if (!o || o.rid !== it.rid) break; n++; } return n; };
+const trayLen = (items, it) => { let n = trayBack(items, it); for (let d = it.day + 1; d < 7; d++) { const o = snackOn(items, d); if (!o || o.rid !== it.rid) break; n++; } return n; };
 function buildList(items, ctx){
   const need = {};
-  for (const it of withAd(items)) for (const [id,q] of scaled(REC[it.rid], it.p)) {
+  for (const it of withAd(items)) for (const [id,q] of scaled(REC[it.rid], ipf(it))) {
     if (ctx.pantry.has(id)) continue;
     need[id] = (need[id] || 0) + q;
   }
@@ -390,7 +414,7 @@ function buildList(items, ctx){
 const xtraLines = ctx => Object.entries(S.xtra || {}).filter(([id, n]) => ING[id] && n > 0).map(([id, n]) => ({ id, packs: n, cost: n * ctx.price(id) }));
 const listCost = (items, ctx) => {
   const need = {}; let t = 0;
-  for (const it of withAd(items)) for (const [id,q] of scaled(REC[it.rid], it.p)) if (!ctx.pantry.has(id)) need[id] = (need[id]||0) + q;
+  for (const it of withAd(items)) for (const [id,q] of scaled(REC[it.rid], ipf(it))) if (!ctx.pantry.has(id)) need[id] = (need[id]||0) + q;
   for (const id in need) t += Math.max(1, Math.ceil(need[id] / ING[id].pack - 1e-9)) * ctx.price(id);
   return t;
 };
@@ -422,7 +446,7 @@ function softPr(pr, slot, day){
 }
 // Всички ограничения без хранението (за добавките към ястие)
 function okFor(r, slot, day, pr){
-  if (slot === 's' && !snkOf(pr).includes(isReady(r) ? 'r' : 'h')) return false;
+  if (slot === 's' && !r.own && !snkOf(pr).includes(snCat(r))) return false;
   if (r.own && !r.on) return false;
   if (pr.world === false && !r.own && r.cuisine !== 'България' && r.cuisine !== cuisOn(pr, day)) return false;
   if (pr.common !== false && r.rare.length) return false;
@@ -479,7 +503,7 @@ const sameNear = (r, items, it) => items.some(o => o !== it && o.rid === r.id &&
 // Ако менюто излезе над бюджета, пробваме още няколко подреждания и взимаме най-евтиното.
 function generate(pr, st, ctx, seed, tries = 4){
   ownSync();
-  const one = (p2, sd) => { const pl = genOnce(p2, st, ctx, sd); if (listCost(pl.items, ctx) > pr.budget + 1e-9) repair(pl, pr, st, ctx, 3); dropAds(pl, pr, ctx); return pl; };
+  const one = (p2, sd) => { const pl = genOnce(p2, st, ctx, sd); if (listCost(pl.items, ctx) > pr.budget + 1e-9) { repair(pl, pr, st, ctx, 3); dropAds(pl, pr, ctx); pairFix(pl, pr, ctx); repair(pl, pr, st, ctx, 3); } dropAds(pl, pr, ctx); return pl; };
   let best = one(pr, seed), bc = listCost(best.items, ctx);
   for (let k = 1; k < tries && bc > pr.budget + 1e-9; k++) {
     // следващите опити целят по-ниска сума, за да намерим най-близкото до бюджета
@@ -514,7 +538,14 @@ function genOnce(pr, st, ctx, seed){
     if (!slotsOn.includes(T)) continue;
     for (let day = 0; day < 7; day++) {
       const it = { day, slot:T, rid:null, p };
-      const pool0 = Object.values(REC).filter(r => allowed(r, T, day, pr));
+      // Тавата от вчера стига и за днес (до 3 дни подред)
+      const prev = T === 's' && snackOn(items, day - 1);
+      if (prev && isTray(REC[prev.rid]) && trayBack(items, prev) < TRAY_DAYS && allowed(REC[prev.rid], T, day, pr)) {
+        const b0 = listCost(items, ctx); it.rid = prev.rid; used[it.rid] = (used[it.rid] || 0) + 1; items.push(it); spent[T] += listCost(items, ctx) - b0; continue;
+      }
+      let pool0 = Object.values(REC).filter(r => allowed(r, T, day, pr));
+      // Нова тава само ако остават поне 3 дни до края на седмицата
+      if (T === 's' && 7 - day < TRAY_DAYS) { const nt = pool0.filter(r => !isTray(r)); if (nt.length) pool0 = nt; }
       if (!pool0.length) { continue; }
       const fresh = pool0.filter(r => (used[r.id] || 0) < (caps[T] || 1) && !sameNear(r, items, it)), pool = fresh.length ? fresh : pool0;
       const remaining = 7 - day;
@@ -622,6 +653,35 @@ function repair(plan, pr, st, ctx, maxLv = 3){
   }
 }
 
+// Ако и след единичните смени менюто е над бюджета: едно евтино ястие два пъти през седмицата,
+// за да стигнат продуктите от един пакет и за двата пъти.
+function pairFix(plan, pr, ctx){
+  const caps = capsFor(pr), ok = {};
+  for (const T of SLOT_ORDER) { ok[T] = []; for (let d = 0; d < 7; d++) ok[T][d] = new Set(Object.values(REC).filter(r => !isSoup(r, T) && allowed(r, T, d, pr)).map(r => r.id)); }
+  for (let iter = 0; iter < 20; iter++) {
+    const cur = listCost(plan.items, ctx);
+    if (cur <= pr.budget + 1e-9) return;
+    const cnt = {}; plan.items.forEach(o => cnt[o.rid] = (cnt[o.rid] || 0) + 1);
+    let best = null;
+    for (const T of SLOT_ORDER) {
+      if (!ok[T]) continue;
+      const idx = plan.items.map((o, i) => o.slot === T ? i : -1).filter(i => i >= 0);
+      for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++) {
+        const x = plan.items[idx[a]], y = plan.items[idx[b]];
+        for (const id of ok[T][x.day]) {
+          if (!ok[T][y.day].has(id) || (x.rid === id && y.rid === id)) continue;
+          if ((cnt[id] || 0) + (x.rid !== id) + (y.rid !== id) > (caps[T] || 1) + 2) continue;
+          const v = listCost(plan.items.map((o, k) => k === idx[a] || k === idx[b] ? { ...o, rid: id } : o), ctx);
+          if (v < cur - 0.05 && (!best || v < best.v)) best = { a: idx[a], b: idx[b], id, v };
+        }
+      }
+    }
+    if (!best) return;
+    for (const k of [best.a, best.b]) { const n = { ...plan.items[k], rid: best.id }; delete n.ad; plan.items[k] = n; }
+    plan.lv = Math.max(plan.lv || 0, 2);
+  }
+}
+
 // Доближава сумата до бюджета: докато остават пари, сменя ястия с по-скъпи, без да минава бюджета.
 function fill(plan, pr, st, ctx, rand){
   const goal = pr.budget * 0.97, q = quotaFor(pr), half = () => 0.5, caps = capsFor(pr);
@@ -631,6 +691,7 @@ function fill(plan, pr, st, ctx, rand){
     const cnt = {}; plan.items.forEach(o => cnt[o.rid] = (cnt[o.rid] || 0) + 1);
     let best = null;
     plan.items.forEach((it, i) => {
+      if (it.slot === 's' && isTray(REC[it.rid]) && trayLen(plan.items, it) > 1) return; // тавата за няколко дни остава цяла
       const meatNow = plan.items.filter(o => o.slot === it.slot && isMeat(REC[o.rid])).length;
       const lock = isMeat(REC[it.rid]) && (q[it.slot] || 0) >= meatNow;
       const old = REC[it.rid], s0 = scoreBase(old, st, pr, plan.items, i, half) - sim(old, plan.items, it);
@@ -657,7 +718,7 @@ function fill(plan, pr, st, ctx, rand){
 const KC_GOAL = { b: 450, l: 750, d: 700 };
 const SOUPY = /супа|чорба|таратор|бульон|шорба|барщ|калдо|авголемоно|том ям|том ка|минестроне|риболита|гаспачо|кок-а-лийки|помидорова|жур|фасолада|харира/i;
 const STARCH = ['hl', 'ri', 'kt', 'mk', 'sg', 'bg', 'pi', 'tt', 'nd', 'kus', 'fd', 'lz'];
-const kcalOf = it => (REC[it.rid] ? REC[it.rid].n.kcal : 0) + (it.ad && REC[it.ad] ? REC[it.ad].n.kcal : 0);
+const kcalOf = it => (REC[it.rid] ? REC[it.rid].n.kcal * trayF(it) : 0) + (it.ad && REC[it.ad] ? REC[it.ad].n.kcal : 0);
 // Гарнитура с ориз, картофи, макарони и подобни (хлябът не се брои: той върви с всичко)
 const starchy = r => r.ing.some(x => x[0] !== 'hl' && STARCH.includes(x[0]));
 const isSoup = (r, T) => T !== 'b' && SOUPY.test(r.title);
@@ -674,8 +735,8 @@ function satOne(plan, i, pr, st, ctx, limit, skip){
   for (const c of Object.values(REC)) {
     if (c.id === it.rid || (skip && c.id === skip)) continue;
     const side = c.slots.includes(T === 'b' ? 'y' : 'x');
-    // Ориз или пюре не се слагат към супа, нито към ястие, което вече има ориз, картофи или тестени
-    if (side) { if ((used[c.id] || 0) >= 4 || (starchy(c) && (soup || starchy(m)))) continue; }
+    // Ориз или пюре не се слагат към супа, нито към ястие, което вече има ориз, картофи, тестени или хляб
+    if (side) { if ((used[c.id] || 0) >= 4 || (starchy(c) && (soup || starchy(m) || m.ing.some(x => x[0] === 'hl')))) continue; }
     else if (!heavy || !(c.slots.includes('l') || c.slots.includes('d')) || SOUPY.test(c.title) || c.n.kcal < 300 || used[c.id] || plan.items.some(o => o.day === it.day && (o.rid === c.id || o.ad === c.id))) continue;
     if (!okFor(c, T, it.day, pr)) continue;
     const tk = k + c.n.kcal, nt = listCost(plan.items.map((o, j) => j === i ? { ...o, ad: c.id } : o), ctx);
@@ -1242,7 +1303,7 @@ const maxTxt = m => m >= 999 ? 'Без ограничение' : m >= 60 && m % 
 function wizardView() {
   const d = UI.draft, st = WIZ[UI.step], last = UI.step === WIZ.length - 1;
   let body = '';
-  if (UI.step === 0) body = `${!S.profile && FAM.ok ? hint('people', `Някой в семейството ти вече ползва ${BRAND}? Влез в неговото семейство с код и не попълвай нищо.<div class="acts"><button class="btn sm" data-act="jstart">Имам код от семейството</button></div>`) : ''}${d.members && d.members.length ? `<div class="hint">${svg('people')}<div>${d.adults} възрастни и ${d.children} деца според членовете на семейството. Добавяте и махате хора от Настройки → Членове на семейството.</div></div>` : stepper('Възрастни', d.adults, 'adults', 1, 8, 'people') + stepper('Деца', d.children, 'children', 0, 8, 'user')}<div class="lbl" style="margin-top:6px">Кои хранения да планираме?</div><div class="chips">${[['b', 'Закуска'], ['l', 'Обяд'], ['d', 'Вечеря'], ['s', 'Снакс']].map(([k, n]) => chip(k === 's' ? !!d.snacks : mealsOf(d).includes(k), 'meal', k, n)).join('')}</div>${d.snacks ? `<div class="lbl" style="margin-top:6px">Какви снаксове?</div><div class="chips">${[['h', 'Домашни (здравословни)'], ['r', 'Готови от магазина']].map(([k, n]) => chip(snkOf(d).includes(k), 'snk', k, n)).join('')}</div><p class="note">Готови: чипс, ядки, шоколад, бисквити, плод и други. Влизат в бюджета.</p>` : ''}<div class="wart"><img src="img/bg/family.webp" alt="" width="220" height="220"></div>`;
+  if (UI.step === 0) body = `${!S.profile && FAM.ok ? hint('people', `Някой в семейството ти вече ползва ${BRAND}? Влез в неговото семейство с код и не попълвай нищо.<div class="acts"><button class="btn sm" data-act="jstart">Имам код от семейството</button></div>`) : ''}${d.members && d.members.length ? `<div class="hint">${svg('people')}<div>${d.adults} възрастни и ${d.children} деца според членовете на семейството. Добавяте и махате хора от Настройки → Членове на семейството.</div></div>` : stepper('Възрастни', d.adults, 'adults', 1, 8, 'people') + stepper('Деца', d.children, 'children', 0, 8, 'user')}<div class="lbl" style="margin-top:6px">Кои хранения да планираме?</div><div class="chips">${[['b', 'Закуска'], ['l', 'Обяд'], ['d', 'Вечеря'], ['s', 'Снакс']].map(([k, n]) => chip(k === 's' ? !!d.snacks : mealsOf(d).includes(k), 'meal', k, n)).join('')}</div>${d.snacks ? `<div class="lbl" style="margin-top:6px">Какви снаксове?</div><div class="chips">${[['f', 'Здравословни'], ['w', 'Домашни баници и сладкиши'], ['j', 'Чипс, шоколад и други готови']].map(([k, n]) => chip(snkOf(d).includes(k), 'snk', k, n)).join('')}</div><p class="note">Здравословни: плод, кисело мляко, ядки, хумус, плодова салата и други. Баниците и сладкишите се правят на тава за 3 дни. Чипс, шоколад, бисквити, солети и сладолед са от магазина. Всички влизат в бюджета.</p>` : ''}<div class="wart"><img src="img/bg/family.webp" alt="" width="220" height="220"></div>`;
   if (UI.step === 1) { const h = household(d), lo = Math.max(10, Math.round(h * 25 / 5) * 5), hi = Math.round(h * 45 / 5) * 5;
     body = `<div class="bud"><button class="rb lg" data-act="budm" aria-label="Намали бюджета с 5 €">−</button><input id="budget" class="inp" inputmode="decimal" autocomplete="off" aria-label="Бюджет на седмица в евро" value="${fmtBud(d.budget)}"><button class="rb lg" data-act="budp" aria-label="Увеличи бюджета с 5 €">+</button></div><p class="brec">Препоръка: ${eur(lo)} – ${eur(hi)} според големината на домакинството.</p><p class="note" style="text-align:center;margin:0">При около 25–45 € на възрастен за седмицата всяко хранене засища.</p><div class="wart">${walletArt()}</div>`; }
   if (UI.step === 2) {
@@ -1327,12 +1388,12 @@ function planView() {
   else if (over && acc) top += `<p class="note">Прие менюто за ${eur(total)}: с ${eur(total - bud)} над бюджета ${eur(bud)}.</p>`;
   else if (over) top += `<div class="warn">Сумата мина бюджета с ${eur(total - bud)}: цените са се променили или са добавени порции.${FAM.mine ? '' : `<div class="acts"><button class="btn sm" data-act="fit">Вкарай в бюджета</button><button class="btn ghost sm" data-act="acc">Остави така</button></div>`}</div>`;
   if (!over && !FAM.mine) { const sh = satHint(P, ctx, total); if (sh) top += hint('bowl', `${sh.n} ${sh.n === 1 ? 'хранене е по-леко' : 'хранения са по-леки'} (под около 550 kcal), защото бюджетът не стига за второ ястие или гарнитура към тях. С около ${eur(Math.ceil(sh.extra))} повече всяко хранене ще засища.`); }
-  if ((S.plan.lv || 0) >= 2 && !over) top += hint('bowl', 'За да влезе в бюджета, някои ястия се повтарят и на следващия ден: сготви ги наведнъж за два дни.');
+  if ((S.plan.lv || 0) >= 2 && !over) top += hint('bowl', 'За да влезе в бюджета, някои ястия се повтарят през седмицата: продуктите от един пакет стигат и за двата пъти. Ако са в съседни дни, сготви ги наведнъж.');
   if (missing > 0) { const by = slotsOf(P).map(T => [T, [0, 1, 2, 3, 4, 5, 6].filter(dd => !S.plan.items.some(i => i.day === dd && i.slot === T))]).filter(x => x[1].length);
     top += `<div class="warn">Няма рецепта, която да отговаря на всички твои ограничения (${esc(limitsText(P))}), за: ${by.map(([T, ds]) => SLOT_NAME[T].toLowerCase() + ' ' + (ds.length === 7 ? 'през цялата седмица' : ds.map(x => DSHORT[x]).join(', '))).join('; ')}. Тези хранения остават празни. Увеличи времето за готвене или махни някой филтър в Настройки.</div>`; }
   if (S.plan.ad != null && (S.plan.ad !== P.adults || S.plan.ch !== P.children)) top += hint('people', `Семейството вече е ${P.adults} възрастни и ${P.children} деца, а менюто е правено за ${S.plan.ad} и ${S.plan.ch}. ${FAM.mine ? 'Главният в семейството може да го обнови.' : '<div class="acts"><button class="btn sm" data-act="newyes">Обнови менюто</button></div>'}`);
   top += sendBar() + inboxView() + myReqView();
-  const dSum = dd => { const its = S.plan.items.filter(i => i.day === dd); return { c: its.reduce((t, i) => t + (portionCost(REC[i.rid], ctx) + (i.ad && REC[i.ad] ? portionCost(REC[i.ad], ctx) : 0)) * i.p, 0), k: Math.round(its.reduce((t, i) => t + kcalOf(i), 0) / 10) * 10 }; };
+  const dSum = dd => { const its = S.plan.items.filter(i => i.day === dd); return { c: its.reduce((t, i) => t + (portionCost(REC[i.rid], ctx) * trayF(i) + (i.ad && REC[i.ad] ? portionCost(REC[i.ad], ctx) : 0)) * i.p, 0), k: Math.round(its.reduce((t, i) => t + kcalOf(i), 0) / 10) * 10 }; };
   const ds = dSum(d), dl = x => `Общо: ≈ ${eur(x.c)} · ${x.k.toLocaleString('bg-BG')} kcal`;
   h += `<div class="days" role="tablist" aria-label="Ден от седмицата">${DAYS.map((n, i) => `<button class="dp${i === d ? ' on' : ''}" data-act="day" data-v="${i}" role="tab" aria-selected="${i === d}" aria-label="${n}"><span class="s">${DSHORT[i]}</span><span class="l">${n}</span>${czAny(P) && czArr(P)[i] ? flag(czArr(P)[i]) : ''}</button>`).join('')}</div>
   <div class="pcols"><div class="pmain">${top}<div class="dayrow"><h2 class="dayh">${DAYS[d]}</h2>${ds.k ? `<span class="dchip" title="Цената на порциите за деня и калориите за един възрастен (ориентир: 2000–2500 kcal)">${dl(ds).replace('Общо:', 'Общо за деня:')}</span>` : ''}</div><div class="meals">`;
@@ -1340,9 +1401,9 @@ function planView() {
     if (!slotsOf(P).includes(T)) continue;
     const idx = S.plan.items.findIndex(i => i.day === d && i.slot === T);
     if (idx < 0) { h += `<article class="meal empty"><div class="slot ${T}">${SLOT_NAME[T]}</div>Няма подходяща рецепта при твоите ограничения.</article>`; continue; }
-    const it = S.plan.items[idx], r = REC[it.rid], a = it.ad && REC[it.ad], pc = portionCost(r, ctx) + (a ? portionCost(a, ctx) : 0), fv = !!S.fav[r.id];
-    const nn = k => r.n[k] + (a ? a.n[k] : 0);
-    h += `<article class="meal"><div class="slot ${T}">${SLOT_NAME[T]}</div>${recPh(r, T).replace('<div class="ph', `<div data-act="open" data-i="${idx}" class="ph`)}<button class="mgo" data-act="open" data-i="${idx}" aria-label="Отвори ${esc(r.title)}">${svg('chev')}</button><div class="mbody"><button class="mt" data-act="open" data-i="${idx}">${esc(r.title)}</button>${a ? `<button class="adl" data-act="opad" data-i="${idx}">+ ${esc(a.title)}</button>` : ''}
+    const it = S.plan.items[idx], r = REC[it.rid], a = it.ad && REC[it.ad], tf = trayF(it), pc = portionCost(r, ctx) * tf + (a ? portionCost(a, ctx) : 0), fv = !!S.fav[r.id];
+    const nn = k => Math.round(r.n[k] * tf) + (a ? a.n[k] : 0);
+    h += `<article class="meal"><div class="slot ${T}">${SLOT_NAME[T]}</div>${recPh(r, T).replace('<div class="ph', `<div data-act="open" data-i="${idx}" class="ph`)}<button class="mgo" data-act="open" data-i="${idx}" aria-label="Отвори ${esc(r.title)}">${svg('chev')}</button><div class="mbody"><button class="mt" data-act="open" data-i="${idx}">${esc(r.title)}</button>${a ? `<button class="adl" data-act="opad" data-i="${idx}">+ ${esc(a.title)}</button>` : ''}${tf < 1 ? trayTag(it) : ''}
     <div class="meta">${svg('clock')}${r.min + (a ? a.min : 0)} мин · ${kc(nn('kcal'))}${a ? ' общо' : ''}</div><div class="mac" title="Протеини, въглехидрати и мазнини на порция">П: ${nn('p')} г <span>В: ${nn('c')} г</span> <span>М: ${nn('f')} г</span></div>${cookedTag(it)}${FAM.mine && myPending(it) ? `<span class="pend">${svg('clock')}Чака одобрение</span>` : ''}</div>
     <div class="mrow"><span class="pp2"><b>${eur(pc)}</b> / порция</span>${FAM.mine ? `<span class="note">${num1(it.p)} порции</span>` : stp(num1(it.p), 'pm', 'pp', `data-i="${idx}"`, ' sm', 'порциите')}</div>
     ${mealActs(idx)}</article>`;
@@ -1927,17 +1988,18 @@ function srcNote(r) {
 }
 function sheetView() {
   const it = S.plan.items[UI.open]; if (!it) return '';
-  const isAd = !!(UI.oad && it.ad && REC[it.ad]), r = REC[isAd ? it.ad : it.rid], ctx = ctxNow(), pc = portionCost(r, ctx), rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
+  const isAd = !!(UI.oad && it.ad && REC[it.ad]), r = REC[isAd ? it.ad : it.rid], ctx = ctxNow(), tf = isAd ? 1 : trayF(it), tr = tf < 1 && isTray(r), tn = tr ? trayLen(S.plan.items, it) : 1, pc = portionCost(r, ctx) * tf, rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
   const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['celery', 'целина'], ['mustard', 'синап'], ['crustaceans', 'ракообразни'], ['molluscs', 'мекотели'], ['lupin', 'лупина'], ['sulphites', 'сулфити'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
   const info = `<p class="note">${fl.length ? 'Съдържа: ' + fl.join(', ') + '. ' : ''}Проверявай етикетите на продуктите.${r.rare.length ? ' По-специфични продукти: ' + r.rare.map(i => ING[i].name.toLowerCase()).join(', ') + '.' : ''}</p><p class="note">Уреди: ${r.ap.map(a => esc(APP_NAME[a] || a)).join(', ') || 'без специални'}. Хранителните стойности са на порция за един човек, ориентировъчно.</p>`;
   const body = tab === 's' ? `<ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>${srcNote(r)}`
-    : `<h3>Продукти <span class="n">(за ${num1(it.p)} порции)</span></h3><ul class="ings">${scaled(r, it.p).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>${info}`;
+    : `<h3>Продукти <span class="n">(${tr ? `една тава за ${tn} ${tn === 1 ? 'ден' : 'дни'}` : `за ${num1(it.p * tf)} порции`})</span></h3><ul class="ings">${scaled(r, it.p * tf * tn).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>${info}`;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.title)}"><div class="sheet-in">
   <header class="top shtop"><button class="ib" data-act="close" aria-label="Затвори">${svg('back')}</button><span></span><button class="ib hb" data-act="fav" data-v="${r.id}" aria-pressed="${fv}" aria-label="Любима">${svg('heart', fv)}</button></header>
   <div class="shero ph ${it.slot}">${svg(SLOT_IC[it.slot])}${REC_IMG.has(r.id) ? `<img src="img/rec/${r.id}.webp" alt="" decoding="async">` : ''}</div>
   <h1>${esc(r.title)}</h1>
   <div class="tags"><span class="tag">${isAd ? 'Добавка към ' + esc(REC[it.rid].title) : SLOT_TAG[it.slot]}</span><span class="tag">${r.cuisine === 'България' ? 'Българска кухня' : esc(r.cuisine)}</span></div>
-  <div class="stats"><div>${svg('clock')}<b>${r.min} мин</b></div><div>${svg('flame')}<b>${kc(r.n.kcal)}</b></div><div><small>Протеини</small><b>${r.n.p} г</b></div><div><small>Въгл.</small><b>${r.n.c} г</b></div><div><small>Мазн.</small><b>${r.n.f} г</b></div></div>
+  <div class="stats"><div>${svg('clock')}<b>${r.min} мин</b></div><div>${svg('flame')}<b>${kc(Math.round(r.n.kcal * tf))}</b></div><div><small>Протеини</small><b>${Math.round(r.n.p * tf)} г</b></div><div><small>Въгл.</small><b>${Math.round(r.n.c * tf)} г</b></div><div><small>Мазн.</small><b>${Math.round(r.n.f * tf)} г</b></div></div>
+  ${tr ? `<p class="note adn">Прави се на тава и стига за снакса ${tn > 1 ? tn + ' дни подред' : 'на няколко дни'}. Калориите и цената са за едно парче (около 1/3 от голяма порция).</p>` : tf < 1 ? '<p class="note adn">За снакс порцията е по-малка: около 1/3 от голяма порция. Калориите, цената и продуктите са сметнати за нея.</p>' : ''}
   ${!isAd && it.ad && REC[it.ad] ? `<p class="note adn">За да се засити човек, към ястието има и: <button class="lnk" data-act="opad" data-i="${UI.open}">${esc(REC[it.ad].title)}</button></p>` : ''}${isAd ? `<p class="note adn">Добавено, за да засища храненето: ${esc(REC[it.rid].title)} дава ${kc(REC[it.rid].n.kcal)} на порция, а за ${SLOT_NAME[it.slot].toLowerCase()} е нужно около ${KC_GOAL[it.slot]}. <button class="lnk" data-act="open" data-i="${UI.open}">Към основното ястие</button></p>` : ''}
   <div class="pbox"><p class="pbp"><b>${eur(pc)}</b> / порция</p>${isAd ? '' : FAM.mine ? `<p class="note" style="margin:0">${num1(it.p)} порции</p>` : `<div class="pbs">Порции: ${stp(num1(it.p), 'pm', 'pp', `data-i="${UI.open}"`, '', 'порциите')}</div>`}</div>
   <div class="utabs" role="tablist"><button role="tab" class="${tab !== 's' ? 'on' : ''}" aria-selected="${tab !== 's'}" data-act="stab" data-v="r">Продукти</button><button role="tab" class="${tab === 's' ? 'on' : ''}" aria-selected="${tab === 's'}" data-act="stab" data-v="s">Стъпки</button></div>
@@ -2138,7 +2200,7 @@ document.addEventListener('click', e => {
       const cnt = `Вече сте ${P.adults} ${P.adults === 1 ? 'възрастен' : 'възрастни'} и ${P.children} ${P.children === 1 ? 'дете' : 'деца'}.`;
       if (need) { newPlan(true); toast((was ? '' : 'Добавен нов член. ' + cnt + ' ') + (S.plan.items.map(i => i.rid).join() !== before ? 'Менюто е обновено.' : 'Запазено.')); } else toast('Запазено');
       save(); break; }
-    case 'snk': { const k = snkOf(d).slice(), j = k.indexOf(v); if (j >= 0) { if (k.length === 1) { toast('Остави поне един вид снакс'); return; } k.splice(j, 1); } else k.push(v); d.snk = ['h', 'r'].filter(x => k.includes(x)); } break;
+    case 'snk': { const k = snkOf(d).slice(), j = k.indexOf(v); if (j >= 0) { if (k.length === 1) { toast('Остави поне един вид снакс'); return; } k.splice(j, 1); } else k.push(v); d.snk = SNK.filter(x => k.includes(x)); } break;
     case 'meal': if (v === 's') d.snacks = !d.snacks; else { const m = mealsOf(d).slice(), k = m.indexOf(v); if (k >= 0) { if (m.length === 1) { toast('Остави поне едно хранене'); return; } m.splice(k, 1); } else m.push(v); d.meals = SLOT_ORDER.filter(T => m.includes(T)); } break;
     case 'diet': d.diet = v; break;
     case 'app': tgl(d.appliances, v); break;
