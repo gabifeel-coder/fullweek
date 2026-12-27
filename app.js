@@ -461,7 +461,7 @@ function okFor(r, slot, day, pr){
 // Колко са разпространени ястията у нас: класиките, които всеки готви, излизат по-често,
 // а по-рядко готвените (попара, ориз с грах и подобни) само когато друго не става.
 const POP_TOP = new Set('b3,b6,b7,b9,r1,r2,r3,r5,r6,r9,r10,r11,r12,r13,r16,r18,r21,r27,r28,r29,r31,r33,r37,r38,r39,r41,m10,m11,m12,m15,m16,m17,m19,m20,m21,q1,q5,q10,q11,q12,q13,q14,q15,q16,q18,q22,q23,z8,z9,z14,z15,z16,z23,y1,y3,y5,y7,y8,y12,y13,y14,y19,y20,y22,y23,y27,y29,wbg4,wbg14,wbg22,wbg23,wbg31,wbg36'.split(','));
-const POP_LOW = new Set('q2,z21,k6,k18,k10,k17,k9,r34,r15,r35,q35,k4,z26,z27,z4,z40,y21,m18'.split(','));
+const POP_LOW = new Set('q2,z21,k6,k18,k10,k17,k9,r34,r15,r35,q35,k4,z26,z27,z4,z40,y21,m18,wen50'.split(','));
 const popScore = id => POP_TOP.has(id) ? 1.2 : POP_LOW.has(id) ? -2.5 : 0;
 function scoreBase(r, st, pr, plan, idx, rand){
   let s = popScore(r.id);
@@ -734,9 +734,10 @@ function satOne(plan, i, pr, st, ctx, limit, skip){
   let best = null;
   for (const c of Object.values(REC)) {
     if (c.id === it.rid || (skip && c.id === skip)) continue;
+    // Гарнитура от чужда кухня (йоркширски пудинг, моркови кинпира) върви само до ястие от същата кухня; българските (хляб, салати) – до всичко
     const side = c.slots.includes(T === 'b' ? 'y' : 'x');
     // Ориз или пюре не се слагат към супа, нито към ястие, което вече има ориз, картофи, тестени или хляб
-    if (side) { if ((used[c.id] || 0) >= 4 || (starchy(c) && (soup || starchy(m) || m.ing.some(x => x[0] === 'hl')))) continue; }
+    if (side) { if ((used[c.id] || 0) >= 4 || (c.cuisine !== m.cuisine && c.cuisine !== 'България') || (starchy(c) && (soup || starchy(m) || m.ing.some(x => x[0] === 'hl')))) continue; }
     else if (!heavy || !(c.slots.includes('l') || c.slots.includes('d')) || SOUPY.test(c.title) || c.n.kcal < 300 || used[c.id] || plan.items.some(o => o.day === it.day && (o.rid === c.id || o.ad === c.id))) continue;
     if (!okFor(c, T, it.day, pr)) continue;
     const tk = k + c.n.kcal, nt = listCost(plan.items.map((o, j) => j === i ? { ...o, ad: c.id } : o), ctx);
