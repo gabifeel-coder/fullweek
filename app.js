@@ -1972,6 +1972,18 @@ function shopAppView() {
 // ---------- рецепта ----------
 const SLOT_TAG = { b: 'Закуска', l: 'Основно ястие', d: 'Основно ястие', s: 'Снакс' };
 // Откъде е рецептата: изисква се от лиценза CC BY-SA 4.0 на Уикикниги (английски и български) и Уикипедия.
+// Фурна: градуси и време, когато оригиналната рецепта не ги казва (пише само „до златисто“ и подобни).
+// Показват се отделно от стъпките и са отбелязани като ориентировъчни, за да не се смесват с оригинала.
+const COOK_HINT = {
+  r28: '200 °C', w8: 'под силния грил около 30–40 мин, като обръщаш', q23: 'чушките – на 220 °C около 20–25 мин, като ги обръщаш',
+  it9: '200 °C, 5–8 мин', me2: '180 °C, около 40–60 мин', y21: '180 °C, около 40–50 мин', y25: '200 °C, около 30–40 мин, а след заливката – още 10–15 мин',
+  fr2: '180 °C, около 30–40 мин', en3: '200 °C, около 30–35 мин', in1: 'пилето – на 220 °C, около 15–20 мин', in9: 'най-силно (230–250 °C), около 25–30 мин, като обърнеш веднъж',
+  gk1: '180 °C, около 30–40 мин', mi5: 'питките – на 200 °C, 5–8 мин', us6: 'около 150 °C, 4–5 часа', us11: '180 °C, около 60 мин', en9: '190 °C, около 45–50 мин',
+  fr15: '200 °C, около 20 мин', hu11: '180 °C, 5–10 мин', wb2: 'зеленчуците – на 220 °C, около 30–40 мин, като ги обръщаш', wbg3: '200 °C, около 20–25 мин',
+  wbg4: '200 °C', wbg5: '200 °C, около 20–25 мин', wbg18: 'чушките – на 220 °C, около 20–25 мин, като ги обръщаш', wbg25: 'умерена фурна (180 °C), около 30–35 мин',
+  wbg30: '180 °C, около 30–40 мин', wen7: 'хлябът – на 200 °C, 5–8 мин', wen25: '200 °C, 5–8 мин', wbg34: '200 °C, около 40–45 мин', wbg37: 'силна фурна (220 °C), около 30–40 мин',
+  wbg42: '200 °C', wen37: 'под грила или на 220 °C, около 40–50 мин, като обръщаш', wen55: 'под грила, 2–4 мин', wen75: '220 °C, около 8–10 мин'
+};
 function srcNote(r) {
   if (r.own) return `<p class="srcn">Това е твоя рецепта.${FAM.mine ? '' : ` <button class="lnk" data-act="ownedit" data-v="${r.id}">Промени я</button>`}</p>`;
   if (!r.src) return '';
@@ -1992,7 +2004,7 @@ function sheetView() {
   const isAd = !!(UI.oad && it.ad && REC[it.ad]), r = REC[isAd ? it.ad : it.rid], ctx = ctxNow(), tf = isAd ? 1 : trayF(it), tr = tf < 1 && isTray(r), tn = tr ? trayLen(S.plan.items, it) : 1, pc = portionCost(r, ctx) * tf, rt = S.rating[r.id] || 0, fv = !!S.fav[r.id], tab = UI.stab || 'r';
   const fl = [['gluten', 'глутен'], ['lactose', 'лактоза'], ['nuts', 'ядки'], ['egg', 'яйца'], ['soy', 'соя'], ['sesame', 'сусам'], ['celery', 'целина'], ['mustard', 'синап'], ['crustaceans', 'ракообразни'], ['molluscs', 'мекотели'], ['lupin', 'лупина'], ['sulphites', 'сулфити'], ['fish', 'риба']].filter(([k]) => r.flags.has(k)).map(x => x[1]);
   const info = `<p class="note">${fl.length ? 'Съдържа: ' + fl.join(', ') + '. ' : ''}Проверявай етикетите на продуктите.${r.rare.length ? ' По-специфични продукти: ' + r.rare.map(i => ING[i].name.toLowerCase()).join(', ') + '.' : ''}</p><p class="note">Уреди: ${r.ap.map(a => esc(APP_NAME[a] || a)).join(', ') || 'без специални'}. Хранителните стойности са на порция за един човек, ориентировъчно.</p>`;
-  const body = tab === 's' ? `<ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>${srcNote(r)}`
+  const body = tab === 's' ? `${r.min >= 5 && !isReady(r) ? `<p class="ctime"><b>Общо време:</b> около ${r.min} мин${r.min >= 60 ? ` (${r.min % 60 ? Math.floor(r.min / 60) + ' ч ' + (r.min % 60) + ' мин' : r.min / 60 + ' ч'})` : ''}</p>` : ''}${COOK_HINT[r.id] ? `<p class="chint"><b>Фурна:</b> ${esc(COOK_HINT[r.id])}<span>Ориентировъчно – в оригиналната рецепта не е посочено.</span></p>` : ''}<ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>${srcNote(r)}`
     : `<h3>Продукти <span class="n">(${tr ? `една тава за ${tn} ${tn === 1 ? 'ден' : 'дни'}` : `за ${num1(it.p * tf)} порции`})</span></h3><ul class="ings">${scaled(r, it.p * tf * tn).map(([id, q]) => `<li><label><input type="checkbox" class="cbx"><span>${esc(ingName(id))}${ctx.pantry.has(id) ? ' <small class="muted">· вкъщи</small>' : ''}</span><b>${niceQty(id, q)}</b></label></li>`).join('')}</ul>${info}`;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.title)}"><div class="sheet-in">
   <header class="top shtop"><button class="ib" data-act="close" aria-label="Затвори">${svg('back')}</button><span></span><button class="ib hb" data-act="fav" data-v="${r.id}" aria-pressed="${fv}" aria-label="Любима">${svg('heart', fv)}</button></header>
@@ -2003,11 +2015,11 @@ function sheetView() {
   ${tr ? `<p class="note adn">Прави се на тава и стига за снакса ${tn > 1 ? tn + ' дни подред' : 'на няколко дни'}. Калориите и цената са за едно парче (около 1/3 от голяма порция).</p>` : tf < 1 ? '<p class="note adn">За снакс порцията е по-малка: около 1/3 от голяма порция. Калориите, цената и продуктите са сметнати за нея.</p>' : ''}
   ${!isAd && it.ad && REC[it.ad] ? `<p class="note adn">За да се засити човек, към ястието има и: <button class="lnk" data-act="opad" data-i="${UI.open}">${esc(REC[it.ad].title)}</button></p>` : ''}${isAd ? `<p class="note adn">Добавено, за да засища храненето: ${esc(REC[it.rid].title)} дава ${kc(REC[it.rid].n.kcal)} на порция, а за ${SLOT_NAME[it.slot].toLowerCase()} е нужно около ${KC_GOAL[it.slot]}. <button class="lnk" data-act="open" data-i="${UI.open}">Към основното ястие</button></p>` : ''}
   <div class="pbox"><p class="pbp"><b>${eur(pc)}</b> / порция</p>${isAd ? '' : FAM.mine ? `<p class="note" style="margin:0">${num1(it.p)} порции</p>` : `<div class="pbs">Порции: ${stp(num1(it.p), 'pm', 'pp', `data-i="${UI.open}"`, '', 'порциите')}</div>`}</div>
-  <div class="utabs" role="tablist"><button role="tab" class="${tab !== 's' ? 'on' : ''}" aria-selected="${tab !== 's'}" data-act="stab" data-v="r">Продукти</button><button role="tab" class="${tab === 's' ? 'on' : ''}" aria-selected="${tab === 's'}" data-act="stab" data-v="s">Стъпки</button></div>
+  <div class="utabs" role="tablist"><button role="tab" class="${tab !== 's' ? 'on' : ''}" aria-selected="${tab !== 's'}" data-act="stab" data-v="r">Продукти</button><button role="tab" class="${tab === 's' ? 'on' : ''}" aria-selected="${tab === 's'}" data-act="stab" data-v="s">Приготвяне</button></div>
   ${body}
   ${isAd ? (FAM.mine ? '' : `<div class="acts"><button class="ab" data-act="adsw" data-i="${UI.open}">${svg('swap')}Друга добавка</button><button class="ab" data-act="addel" data-i="${UI.open}">Махни добавката</button></div>`) : FAM.mine ? mealActs(UI.open, 'acts') : `<div class="acts"><button class="ab" data-act="swap" data-i="${UI.open}">${svg('swap')}Смени ястието</button></div>${mealActs(UI.open, 'acts')}`}
   <h3>Сготви ли го?</h3><div class="stars" role="group" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button class="star${n <= rt ? ' on' : ''}" data-act="rate" data-v="${r.id}" data-n="${n}" aria-label="${n} от 5" aria-pressed="${n === rt}">${svg('star', n <= rt)}</button>`).join('')}</div><p class="note">${rt ? 'Оценката влиза в личния ти скоринг.' : 'Оцени рецептата след готвене, за да получаваш по-подходящи менюта.'}</p>
-  <div class="sbtm"><button class="btn" data-act="stab" data-v="${tab === 's' ? 'r' : 's'}">${tab === 's' ? 'Продукти' : 'Стъпки'}</button></div>
+  <div class="sbtm"><button class="btn" data-act="stab" data-v="${tab === 's' ? 'r' : 's'}">${tab === 's' ? 'Продукти' : 'Как се приготвя'}</button></div>
   </div></div>`;
 }
 
